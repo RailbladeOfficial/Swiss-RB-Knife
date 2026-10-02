@@ -2551,7 +2551,7 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
 
 
 /* =============================================================================
-   CUSTOMIZE RIGHT-CLICK MENU (core/menu-edit.ts)
+   EDIT GLOBAL RIGHT CLICK MENU ACTIONS (core/menu-edit.ts)
    Borrows the Edit Home/Sidebar rows; these are only what that screen lacks.
 ============================================================================= */
 

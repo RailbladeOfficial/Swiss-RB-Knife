@@ -1,5 +1,5 @@
 /* =============================================================================
-   CUSTOMIZE RIGHT-CLICK MENU  (Settings > Preferences > Right-Click Menu)
+   EDIT GLOBAL RIGHT CLICK MENU ACTIONS  (Settings > Preferences > Right-Click Menu)
    -----------------------------------------------------------------------------
    Which app-wide rows every background right-click ends with, and in what
    order. The rows and their rules live in global-menu.ts; what each row does

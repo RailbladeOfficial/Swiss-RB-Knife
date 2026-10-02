@@ -4,7 +4,8 @@
    Every right-click on a background ends with the same rows (About, App
    Settings, Toggle View, Exit), and tools' quick actions can join them. Which
    rows show and in what order is a setting, edited in Settings > Preferences >
-   Right-Click Menu.
+   Right-Click Menu > Customize, on the Edit Global Right Click Menu Actions
+   screen.
 
    A LEAF: imports nothing. The list, its defaults and its ordering rules are
    plain data, so settings-store.ts can build its defaults from here without

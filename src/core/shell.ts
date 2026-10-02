@@ -170,7 +170,7 @@ import {
   setPinned,
 } from "./sidebar-edit";
 import { applyScrollbars } from "./scrollbars";
-// The Customize Right-Click Menu screen wires itself as it loads; the badge
+// The Edit Global Right Click Menu Actions screen wires itself as it loads; the badge
 // is what Settings asks of it.
 import { refreshGlobalMenuBadge } from "./menu-edit";
 import { attachMenu, openMenu, isTextEntry, type MenuItem } from "../menu/menu";
