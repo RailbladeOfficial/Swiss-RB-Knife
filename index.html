@@ -9985,6 +9985,14 @@
             <span>Category Color</span>
             <input type="color" id="kbTagCatColorInput" class="kb-color-input" value="#4c8dff" />
           </div>
+          <div class="settings-row">
+            <span class="kb-label-with-info">Tags per Card
+              <button type="button" class="info-trigger-btn kb-info-btn"
+                data-tooltip="The most tags from this category one card can wear. Empty is no limit. At 1, picking another tag from this category swaps it in. Cards already over a new limit keep their tags.">&#8505;</button>
+            </span>
+            <input type="number" id="kbTagCatLimitInput" class="kb-tag-limit-input" min="1" max="20" step="1"
+              placeholder="No limit" />
+          </div>
           <div class="setup-actions">
             <button id="kbTagCatEditSave">Save</button>
             <button id="kbTagCatEditCancel" class="modal-cancel-btn">Cancel</button>

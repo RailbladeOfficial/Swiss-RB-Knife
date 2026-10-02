@@ -75,6 +75,7 @@ import {
   tagColor,
   trimTo,
   saveCardAsTemplate,
+  addTagWithinLimit,
 } from "./kanban";
 import {
   authorLabel,
@@ -704,19 +705,35 @@ function bulkCardMenu(selection: Card[]): MenuItem[] {
               // decided the mark was taken when the menu was built.
               const live = selectedCards();
               const removing = live.length > 0 && live.every((c) => c.tagIds.includes(tag.id));
+              /* A card already at its category's limit (above 1) is left as it
+                 is and counted, rather than the whole action being refused
+                 for the cards that had room. */
+              let refused: string | null = null;
+              let skipped = 0;
               overSelection(
                 (card) => {
                   if (removing) card.tagIds = card.tagIds.filter((id) => id !== tag.id);
-                  else if (!card.tagIds.includes(tag.id)) card.tagIds.push(tag.id);
-                  else return; // already correct, so nothing to stamp
+                  else if (card.tagIds.includes(tag.id)) return; // already correct, so nothing to stamp
+                  else if (board) {
+                    const result = addTagWithinLimit(board, card.tagIds, tag.id);
+                    if (!result.ok) {
+                      refused = result.error;
+                      skipped += 1;
+                      return;
+                    }
+                    card.tagIds = result.tagIds;
+                  }
                   stampCard(card);
                 },
-                (n) =>
-                  flash(
-                    removing
-                      ? `"${tag.name}" taken off ${n} cards.`
-                      : `"${tag.name}" put on ${n} cards.`,
-                  ),
+                (n) => {
+                  if (removing) {
+                    flash(`"${tag.name}" taken off ${n} cards.`);
+                  } else if (skipped > 0) {
+                    flash(`"${tag.name}" put on ${n - skipped} of ${n} cards. ${refused}`, "error", 8000);
+                  } else {
+                    flash(`"${tag.name}" put on ${n} cards.`);
+                  }
+                },
               );
             },
           };

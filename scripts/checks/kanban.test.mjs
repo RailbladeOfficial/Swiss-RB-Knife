@@ -2768,3 +2768,39 @@ test("a board's templates travel everywhere its tags do", () => {
   assert.doesNotMatch(save, /boardEditId/, "the template editor reads a board id its parent clears");
   assert.match(kbSlice("export function topOpenKanbanModal(", "\n}"), /_templateEditModal,/, "a confirm opened over the template editor stacks on it");
 });
+
+test("a category's tags-per-card limit swaps at 1, refuses above it, and is asked everywhere", () => {
+  // Run, not matched: the rule is the point, and it is short enough to run.
+  const body = kbSlice("export function addTagWithinLimit(", "\n}");
+  const add = new Function("board", "tagIds", "tagId", body.slice(body.indexOf("{") + 1));
+  const board = {
+    tagCategories: [
+      { id: "types", name: "Types", maxPerCard: 1 },
+      { id: "tools", name: "Tools", maxPerCard: 2 },
+      { id: "free", name: "Free" },
+    ],
+    tags: [
+      { id: "bug", categoryId: "types" }, { id: "feature", categoryId: "types" },
+      { id: "a", categoryId: "tools" }, { id: "b", categoryId: "tools" }, { id: "c", categoryId: "tools" },
+      { id: "x", categoryId: "free" }, { id: "y", categoryId: "free" }, { id: "z", categoryId: "free" },
+    ],
+  };
+  const swap = add(board, ["bug", "a"], "feature");
+  assert.deepEqual(swap.tagIds, ["a", "feature"], "a limit of 1 does not swap the old tag out");
+  assert.equal(swap.swappedOut.id, "bug");
+  assert.deepEqual(add(board, ["a"], "b").tagIds, ["a", "b"], "a tag under the limit is refused");
+  assert.equal(add(board, ["a", "b"], "c").ok, false, "a limit above 1 lets a third tag on");
+  assert.deepEqual(add(board, ["x", "y"], "z").tagIds, ["x", "y", "z"], "a category with no limit is capped");
+
+  // Every route a tag takes onto a card goes through the rule.
+  const src = ts();
+  assert.doesNotMatch(src, /card\.tagIds\.push\(|live\.tagIds\.push\(/, "a tag is pushed onto a card without the limit");
+  assert.match(kbSlice("function agentSetCardTags(", "\n}"), /tagLimitOverrun\(board, tagIds\)/, "an agent can set more tags than the limit");
+  assert.match(kbSlice("function applyIncomingOptions(", "\n}"), /fitTagLimits\(board,/, "a send from the whiteboard ignores the limit");
+  assert.match(kbSlice("export function cardFromTemplate(", "\n}"), /fitTagLimits\(board,/, "a template ignores the limit");
+
+  // The limit travels with the category wherever a category is copied.
+  assert.match(kbSlice("function copyDefaultTagsToBoard(", "\n}"), /maxPerCard: source\.maxPerCard/, "Copy in Defaults drops the limit");
+  assert.match(kbSlice("function promoteCategoryToGlobal(", "\n}"), /maxPerCard: category\.maxPerCard/, "Add to Global drops the limit");
+  assert.match(kbSlice("function normalizeTagCategory(", "\n}"), /maxPerCard: normalizeTagLimit\(/, "the limit is not read back on load");
+});

@@ -43,7 +43,15 @@ export interface TagCategory {
    *  rather than being given a color it never asked for. */
   color: string | null;
   status: KbStatus;
+  /** How many of this category's tags one card may wear. Absent means no
+   *  limit, which is every category written before limits existed. At 1 the
+   *  category behaves like a choice of one: picking another tag swaps it in. */
+  maxPerCard?: number;
 }
+
+/** The highest per-card limit a category can be given. Past this a limit
+ *  stops meaning anything a person would set on purpose. */
+export const MAX_TAG_LIMIT = 20;
 
 export interface Tag {
   id: string;

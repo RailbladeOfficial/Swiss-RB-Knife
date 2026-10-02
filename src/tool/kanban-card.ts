@@ -104,6 +104,7 @@ import {
   tagColor,
   topOpenKanbanModal,
   saveCardAsTemplate,
+  putTagOnCard,
 } from "./kanban";
 import {
   ADVANCE_LABELS,
@@ -2449,8 +2450,8 @@ function cardTagPickSpec(card: Card): TagPickSpec {
     toggle: (tag) => {
       if (card.tagIds.includes(tag.id)) {
         card.tagIds = card.tagIds.filter((id) => id !== tag.id);
-      } else {
-        card.tagIds.push(tag.id);
+      } else if (!putTagOnCard(card, tag.id)) {
+        return;
       }
       stampCard(card);
     },
@@ -2847,8 +2848,7 @@ function newTagFromCard(card: Card, name: string): void {
     (tag) => {
       const live = getCard(cardId);
       if (!live || live.tagIds.includes(tag.id)) return;
-      live.tagIds.push(tag.id);
-      stampCard(live);
+      if (putTagOnCard(live, tag.id)) stampCard(live);
     },
   );
   _cardModal!.close({ handoff: true });
@@ -2905,8 +2905,8 @@ export function cardTagMenu(
         onClick: () => {
           if (card.tagIds.includes(tag.id)) {
             card.tagIds = card.tagIds.filter((id) => id !== tag.id);
-          } else {
-            card.tagIds.push(tag.id);
+          } else if (!putTagOnCard(card, tag.id)) {
+            return;
           }
           stampCard(card);
           afterChange();

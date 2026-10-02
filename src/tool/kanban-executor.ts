@@ -87,6 +87,7 @@ import {
   storeLoaded,
   touchBoard,
   trimTo,
+  tagLimitOverrun,
 } from "./kanban";
 import {
   DEFAULT_TAG_COLOR,
@@ -502,6 +503,13 @@ function agentGetBoard(board: Board): Record<string, unknown> {
         name: tag.name,
         category: agentTagCategory(board, tag.categoryId)?.name ?? "",
       })),
+    // Only the categories that cap tags per card, so an agent can pick within
+    // the limit rather than learn it from a refusal.
+    tagLimits: Object.fromEntries(
+      board.tagCategories
+        .filter((c) => c.maxPerCard !== undefined)
+        .map((c) => [c.name, c.maxPerCard]),
+    ),
     // The names, not the ids: what this install's ladders are called is the
     // only part of them an agent can see or say. Both scales, since an agent
     // may set either.
@@ -568,6 +576,8 @@ function agentCreateCard(
   if (due !== undefined) assertExtra(req, "setDates", "Setting a due date");
   if (subtaskTexts?.length) assertExtra(req, "manageSubtasks", "Adding subtasks");
   const tags = tagNames?.map((name) => agentTag(board, name)) ?? [];
+  const overrun = tagLimitOverrun(board, [...new Set(tags.map((t) => t.id))]);
+  if (overrun) throw new AgentError(overrun);
 
   const priority = agentPriority(params);
   const effort = agentEffort(params);
@@ -832,7 +842,11 @@ function agentSetCardTags(
   // Resolved in full before anything is assigned, so one unknown name does not
   // leave the card holding half a list.
   const tags = names.map((name) => agentTag(board, name));
-  card.tagIds = [...new Set(tags.map((t) => t.id))];
+  const tagIds = [...new Set(tags.map((t) => t.id))];
+  // Refused whole, before anything changes, for the same reason as above.
+  const overrun = tagLimitOverrun(board, tagIds);
+  if (overrun) throw new AgentError(overrun);
+  card.tagIds = tagIds;
   stampCard(card);
   return { tags: orderedCardTags(card, board).map((t) => t.name) };
 }

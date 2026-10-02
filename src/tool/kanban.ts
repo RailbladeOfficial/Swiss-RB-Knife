@@ -144,6 +144,7 @@ import {
   MAX_LEVEL_NAME_LEN,
   MAX_SCALE_LEVELS,
   MAX_SUBTASKS_PER_CARD,
+  MAX_TAG_LIMIT,
   MAX_TEMPLATES_PER_BOARD,
   MAX_TITLE_LEN,
   NO_LEVEL,
@@ -1307,7 +1308,17 @@ function normalizeTagCategory(raw: unknown): TagCategory | null {
     name: trimTo(c.name, 80) || "Untitled Category",
     color: normalizeOptionalColor(c.color),
     status: normalizeStatus(c.status),
+    maxPerCard: normalizeTagLimit(c.maxPerCard),
   };
+}
+
+/** A whole number from 1 to MAX_TAG_LIMIT, or undefined for no limit.
+ *  Clamped on load, not only on input, because a hand-edited file bypasses
+ *  the input's own bounds. */
+export function normalizeTagLimit(raw: unknown): number | undefined {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return undefined;
+  const n = Math.floor(raw);
+  return n >= 1 ? Math.min(n, MAX_TAG_LIMIT) : undefined;
 }
 
 function normalizeTag(raw: unknown): Tag | null {
@@ -4085,7 +4096,7 @@ export function cardFromTemplate(board: Board, columnId: string, template: CardT
   // Only tags the board still has. reconcile keeps these clean, but a card is
   // the wrong place to find out it did not.
   const live = new Set(board.tags.map((t) => t.id));
-  card.tagIds = template.tagIds.filter((id) => live.has(id));
+  card.tagIds = fitTagLimits(board, template.tagIds.filter((id) => live.has(id)));
   card.subtasks = template.subtasks.map((text) => ({ id: newId(), text, done: false }));
   touchBoard(board);
   return card;
@@ -4301,8 +4312,14 @@ function renderTemplateTags(board: Board): HTMLInputElement {
     board,
     has: (id) => templateEditTagIds.has(id),
     toggle: (tag) => {
-      if (templateEditTagIds.has(tag.id)) templateEditTagIds.delete(tag.id);
-      else templateEditTagIds.add(tag.id);
+      if (templateEditTagIds.has(tag.id)) {
+        templateEditTagIds.delete(tag.id);
+        return;
+      }
+      // The same limit a card is held to, since this is what a card starts with.
+      const result = addTagWithinLimit(board, [...templateEditTagIds], tag.id);
+      if (!result.ok) flash(result.error, "error");
+      else templateEditTagIds = new Set(result.tagIds);
     },
     after: () => renderTemplateTags(board),
     emptyText: "This board has no tags yet.",
@@ -7318,6 +7335,98 @@ export function openSetupOnTab(tab?: KbSetupTab): void {
 
 
 /* -----------------------------------------------------------------------------
+   TAGS PER CARD
+   -----------------------------------------------------------------------------
+   A category can cap how many of its tags one card wears (Types: one, Tools:
+   two). Every way a tag goes ON a card asks here, so the rule is one rule:
+
+     at a limit of 1   the new tag swaps in for the one already there, the way
+                       picking another option in a choice of one does. A
+                       refusal there would make you take the old one off
+                       first, which is a step that answers nothing.
+     above 1           a tag past the limit is refused with the reason, since
+                       which of the others should go is not a guess to make.
+
+   A whole list arriving at once (an agent, a template, a send from the
+   whiteboard) is checked as a list instead: an agent is refused with the
+   reason, and the app's own senders keep the first ones in rank order.
+
+   NOTHING ALREADY ON A CARD IS TAKEN OFF. Lowering a limit leaves cards over
+   it as they are. Silently stripping tags from a hundred cards because a
+   number was edited is the wrong trade, and the next tag added to such a card
+   is held to the new number anyway.
+----------------------------------------------------------------------------- */
+
+export type TagAddResult =
+  | { ok: true; tagIds: string[]; swappedOut: Tag | null }
+  | { ok: false; error: string };
+
+/** `tagIds` with `tagId` added, within its category's limit. Already there
+ *  comes back unchanged. */
+export function addTagWithinLimit(board: Board, tagIds: string[], tagId: string): TagAddResult {
+  if (tagIds.includes(tagId)) return { ok: true, tagIds, swappedOut: null };
+  const tag = board.tags.find((t) => t.id === tagId);
+  const category = tag ? board.tagCategories.find((c) => c.id === tag.categoryId) : undefined;
+  const limit = category?.maxPerCard;
+  if (!tag || !category || limit === undefined) return { ok: true, tagIds: [...tagIds, tagId], swappedOut: null };
+
+  const sameCategory = tagIds.filter((id) => board.tags.find((t) => t.id === id)?.categoryId === category.id);
+  if (sameCategory.length < limit) return { ok: true, tagIds: [...tagIds, tagId], swappedOut: null };
+  if (limit === 1) {
+    const out = board.tags.find((t) => t.id === sameCategory[0]) ?? null;
+    return { ok: true, tagIds: [...tagIds.filter((id) => !sameCategory.includes(id)), tagId], swappedOut: out };
+  }
+  return {
+    ok: false,
+    error: `A card can wear ${limit} ${category.name} tags at most. Take one off first.`,
+  };
+}
+
+/** Puts a tag on a card within its category's limit, saying why when it
+ *  cannot. True when the card changed; the caller stamps and redraws. */
+export function putTagOnCard(card: Card, tagId: string): boolean {
+  const board = getBoard(card.boardId);
+  if (!board) return false;
+  const result = addTagWithinLimit(board, card.tagIds, tagId);
+  if (!result.ok) {
+    flash(result.error, "error");
+    return false;
+  }
+  if (result.tagIds === card.tagIds) return false;
+  card.tagIds = result.tagIds;
+  return true;
+}
+
+/** The first category a whole list of tags goes over, as a sentence, or null.
+ *  For a list that arrives at once and should be refused rather than trimmed. */
+export function tagLimitOverrun(board: Board, tagIds: string[]): string | null {
+  for (const category of board.tagCategories) {
+    if (category.maxPerCard === undefined) continue;
+    const n = tagIds.filter((id) => board.tags.find((t) => t.id === id)?.categoryId === category.id).length;
+    if (n > category.maxPerCard) {
+      return `A card can wear ${category.maxPerCard} ${category.name} tag${category.maxPerCard === 1 ? "" : "s"} at most, and this names ${n}.`;
+    }
+  }
+  return null;
+}
+
+/** A whole list cut to every limit, keeping the first of each category in the
+ *  order given. For the app's own senders, which choose from a picker and are
+ *  better served by a card than by a refusal. */
+export function fitTagLimits(board: Board, tagIds: string[]): string[] {
+  const used = new Map<string, number>();
+  return tagIds.filter((id) => {
+    const tag = board.tags.find((t) => t.id === id);
+    const category = tag ? board.tagCategories.find((c) => c.id === tag.categoryId) : undefined;
+    if (!category || category.maxPerCard === undefined) return true;
+    const n = used.get(category.id) ?? 0;
+    if (n >= category.maxPerCard) return false;
+    used.set(category.id, n + 1);
+    return true;
+  });
+}
+
+/* -----------------------------------------------------------------------------
    TAGS
    -----------------------------------------------------------------------------
    The same editors serve two vocabularies, and which one is being edited is
@@ -7455,7 +7564,9 @@ function renderTagVocabulary(wrap: HTMLElement, scope: TagScope, board: Board | 
     const catTags = allTags.filter((t) => t.categoryId === category.id);
     const count = document.createElement("span");
     count.className = "setup-item-count";
-    count.textContent = `${catTags.length} ${catTags.length === 1 ? "tag" : "tags"}`;
+    count.textContent =
+      `${catTags.length} ${catTags.length === 1 ? "tag" : "tags"}` +
+      (category.maxPerCard !== undefined ? ` · ${category.maxPerCard} per card` : "");
     head.appendChild(count);
 
     const editBtn = document.createElement("button");
@@ -7753,7 +7864,13 @@ function copyDefaultTagsToBoard(board: Board): void {
     if (!target) {
       // Appended in the order the defaults are ranked in, so a board that
       // copies them in gets that ranking rather than an arbitrary one.
-      target = { id: newId(), name: source.name, color: source.color, status: "active" };
+      target = {
+        id: newId(),
+        name: source.name,
+        color: source.color,
+        status: "active",
+        maxPerCard: source.maxPerCard,
+      };
       board.tagCategories.push(target);
       addedCategories += 1;
     }
@@ -7800,7 +7917,13 @@ function promoteCategoryToGlobal(board: Board, category: TagCategory): void {
   );
   const newCategory = !target;
   if (!target) {
-    target = { id: newId(), name: category.name, color: category.color, status: "active" };
+    target = {
+      id: newId(),
+      name: category.name,
+      color: category.color,
+      status: "active",
+      maxPerCard: category.maxPerCard,
+    };
     globalTagCategories.push(target);
   }
 
@@ -8007,6 +8130,8 @@ function openTagCategoryEditor(
     : "none";
   (document.getElementById("kbTagCatColorInput") as HTMLInputElement).value =
     category?.color ?? DEFAULT_TAG_COLOR;
+  (document.getElementById("kbTagCatLimitInput") as HTMLInputElement).value =
+    category?.maxPerCard ? String(category.maxPerCard) : "";
 
   const retire = document.getElementById("kbTagCatEditRetire") as HTMLElement;
   retire.style.display = category ? "" : "none";
@@ -8041,12 +8166,22 @@ function saveTagCategoryEditor(): void {
     return;
   }
 
+  // Empty is no limit. Anything else must be a whole number in range, and is
+  // refused rather than quietly rounded into one.
+  const limitRaw = (document.getElementById("kbTagCatLimitInput") as HTMLInputElement).value.trim();
+  const maxPerCard = limitRaw === "" ? undefined : normalizeTagLimit(Number(limitRaw));
+  if (limitRaw !== "" && (maxPerCard === undefined || String(maxPerCard) !== limitRaw)) {
+    flash(`Tags per card has to be a whole number from 1 to ${MAX_TAG_LIMIT}, or empty for no limit.`, "error");
+    return;
+  }
+
   const existing = scopedCategories().find((c) => c.id === tagCatEditId);
   if (existing) {
     existing.name = name.slice(0, 80);
     existing.color = color;
+    existing.maxPerCard = maxPerCard;
   } else {
-    scopedCategories().push({ id: newId(), name: name.slice(0, 80), color, status: "active" });
+    scopedCategories().push({ id: newId(), name: name.slice(0, 80), color, status: "active", maxPerCard });
   }
   commitTagScope();
   _tagCatEditModal!.close({ handoff: true });
@@ -9320,8 +9455,8 @@ function applyIncomingOptions(card: Card, board: Board, options: IncomingOptions
   const extra = options.description?.trim();
   if (extra) card.description = trimTo([card.description, extra].filter(Boolean).join("\n\n"), MAX_DESC_LEN);
   const known = new Set(board.tags.filter((t) => t.status === "active").map((t) => t.id));
-  const tagIds = (options.tagIds ?? []).filter((id) => known.has(id));
-  if (tagIds.length > 0) card.tagIds = [...new Set(tagIds)];
+  const tagIds = fitTagLimits(board, [...new Set((options.tagIds ?? []).filter((id) => known.has(id)))]);
+  if (tagIds.length > 0) card.tagIds = tagIds;
 }
 
 export interface IncomingCard {

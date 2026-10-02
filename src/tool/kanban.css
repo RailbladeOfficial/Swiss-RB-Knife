@@ -3215,3 +3215,9 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
   align-items: center;
   gap: 4px;
 }
+
+/* Tags per Card in the category editor: room for two digits and the
+   placeholder that says empty means no limit. */
+.kb-tag-limit-input {
+  width: 96px;
+}
