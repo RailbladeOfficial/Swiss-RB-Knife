@@ -3550,15 +3550,18 @@ function makeLedgerEditable(
   } else {
     input.type = "text";
     input.value = original === "—" ? "" : original;
-    if (column === "category") {
-      suggestFromDatalist(input, "budgetCategoryList");
-    } else if (column === "name") {
-      suggestFromDatalist(input, item.kind === "income" ? "budgetSourceList" : "budgetExpenseSourceList");
-    }
   }
 
   input.style.width = Math.max(span.offsetWidth, 80) + "px";
   span.replaceWith(input);
+  // After the field is in place and BEFORE it takes focus: the suggestion
+  // list wraps the field, and moving a focused field would blur it, which is
+  // what commits this edit.
+  if (column === "category") {
+    suggestFromDatalist(input, "budgetCategoryList");
+  } else if (column === "name") {
+    suggestFromDatalist(input, item.kind === "income" ? "budgetSourceList" : "budgetExpenseSourceList");
+  }
   input.focus();
   input.select();
 
@@ -5495,7 +5498,10 @@ function applyExpenseFieldOrder(): void {
   const [first, second] = appSettings.sourceFirst
     ? [expenseSourceInput, expenseCategoryInput]
     : [expenseCategoryInput, expenseSourceInput];
-  expenseFieldsEl.insertBefore(first, second);
+  // Each field sits in its suggestion list's wrapper, so the wrappers are
+  // what move.
+  const box = (input: HTMLInputElement): HTMLElement => input.parentElement !== expenseFieldsEl ? input.parentElement! : input;
+  expenseFieldsEl.insertBefore(box(first), box(second));
   first.tabIndex = 2;
   second.tabIndex = 3;
 }

@@ -2651,7 +2651,6 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
   flex-direction: column;
   gap: 1px;
   max-width: min(360px, 92vw);
-  max-height: min(300px, 50vh);
   overflow-y: auto;
   /* A menu for this purpose, so the Menus scrollbar switch governs it. */
   --sb: var(--sb-menus);
@@ -2680,4 +2679,55 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
 .app-suggest-row:hover,
 .app-suggest-row.is-active {
   background: var(--color-hover);
+}
+
+/* What the field already holds, so a list opened from the arrow shows where
+   you are in it. */
+.app-suggest-row.is-current {
+  font-weight: 600;
+}
+
+/* The field and its arrow. Takes the field's own place in its row (suggest.ts
+   copies the field's flex onto it), and the field fills it. */
+.app-suggest-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.app-suggest-wrap > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+.app-suggest-arrow {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.app-suggest-arrow:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.app-suggest-wrap.is-open .app-suggest-arrow {
+  transform: translateY(-50%) rotate(180deg);
+}
+
+.app-suggest-wrap input:disabled + .app-suggest-arrow {
+  visibility: hidden;
 }

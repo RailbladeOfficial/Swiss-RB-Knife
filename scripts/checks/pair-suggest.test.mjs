@@ -62,3 +62,16 @@ for (const tool of TOOLS) {
     assert.match(src, /if \(!(appSettings|settings)\.autoFillPair \|\| target\.value\.trim\(\)\) return;/, "the fill-in ignores its switch, or overwrites a filled field");
   });
 }
+
+test("a suggestion list opens on typing, Down or its arrow, never on focus, and is sized like a menu", () => {
+  const src = read("src/core/suggest.ts");
+  const attach = slice("src/core/suggest.ts", "export function attachSuggest(", "\n}");
+  assert.doesNotMatch(attach, /addEventListener\("(focus|click)", open/, "the list springs open when the field is focused or clicked");
+  assert.match(attach, /arrow\.className = "app-suggest-arrow"/, "the field has no arrow to open the list");
+  assert.match(attach, /inputType !== undefined\) openSuggest\(/, "typing does not open the list");
+  // The same eight and a half rows the right-click menus stop at, and kept
+  // inside the window on whichever side it opens.
+  assert.match(src, /const MAX_ROWS = 8\.5;/, "the list's row cap is not the menus' 8.5");
+  assert.match(read("src/menu/menu.ts"), /const MAX_ROWS = 8\.5;/, "the menus' cap moved; keep the suggestion list in step");
+  assert.match(slice("src/core/suggest.ts", "function place(", "\n}"), /Math\.min\(natural, room\)/, "the list can run off the window");
+});

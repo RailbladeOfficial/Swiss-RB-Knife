@@ -8,9 +8,19 @@
    WHY NOT THE DATALIST. It is drawn by the OS, so it ignores the theme, and
    it decides its own order. The point of the pairing suggestions (see
    pair-rank.ts) is the order, and a list that may re-sort what it is given
-   cannot be trusted with it. This one shows exactly what the caller ranks,
-   filtered by what has been typed, in the same panel style as the rest of the
-   app's pickers.
+   cannot be trusted with it.
+
+   WHEN IT OPENS. Not on focus: a list springing open every time you tab
+   through a form is noise over the fields you are trying to read. It opens
+   when you start typing, when you press Down, or when you click the arrow at
+   the right of the field, and the arrow closes it again. It closes when you
+   pick, press Escape, Tab away, or click anywhere else.
+
+   SIZED LIKE A MENU. At most eight and a half rows, the half row being the
+   sign there is more, the same cap the right-click menus use. It goes below
+   the field when that fits, above it when that has more room, and is never
+   taller than the room on the side it is on, so nothing is cut off by the
+   window's edge.
 
    KEYS: Down/Up move through it, Enter takes the highlighted row, Escape
    closes it. Enter with nothing highlighted, and Tab, are left alone, so a
@@ -26,7 +36,10 @@
  *  time the list is drawn; filtering by that text happens here. */
 export type SuggestSource = (typed: string) => string[];
 
-const MAX_ROWS = 40;
+const MAX_ROWS = 8.5;
+const EDGE_GAP = 6;
+const ANCHOR_GAP = 3;
+const MAX_MATCHES = 60;
 
 let panel: HTMLElement | null = null;
 let panelFor: HTMLInputElement | null = null;
@@ -38,24 +51,72 @@ export function closeSuggest(): void {
   teardown = null;
   panel?.remove();
   panel = null;
+  if (panelFor) panelFor.parentElement?.classList.remove("is-open");
   panelFor = null;
 }
 
-/** Gives `input` an app-drawn suggestion list. Any datalist it pointed at is
- *  let go of, so the OS list never shows on top of this one. */
+/**
+ * Gives `input` an app-drawn suggestion list and the arrow that opens it.
+ *
+ * The field is wrapped so the arrow can sit inside its right edge. The
+ * wrapper takes over the field's own place in its row (its flex sizing is
+ * copied across), so a form laid out around the field lays out the same.
+ */
 export function attachSuggest(input: HTMLInputElement, source: SuggestSource): void {
   input.removeAttribute("list");
   input.autocomplete = "off";
-  const open = (): void => openSuggest(input, source);
-  input.addEventListener("focus", open);
-  input.addEventListener("click", open);
+  if (input.parentElement?.classList.contains("app-suggest-wrap")) return; // attached already
+
+  const wrap = document.createElement("span");
+  wrap.className = "app-suggest-wrap";
+  /* A field built in code is often given its list before it is put on the
+     page. Wrapping it then would leave the wrapper behind when the caller
+     appends the field, so it waits until the code that built it has finished
+     placing it. Every such caller places the field in the same pass. */
+  const wrapInPlace = (): void => {
+    const parent = input.parentElement;
+    if (!parent || parent === wrap) return;
+    // Where the field sat in a flex row, the wrapper sits instead. Read from
+    // the stylesheet, so a field that grows still grows.
+    wrap.style.flex = input.style.flex || getComputedStyle(input).flex;
+    // Room for the arrow, so text never runs under it. Inline, so no tool's
+    // own field padding can outrank it.
+    input.style.paddingRight = "22px";
+    parent.insertBefore(wrap, input);
+    wrap.appendChild(input);
+  };
+  if (input.parentElement) wrapInPlace();
+  else queueMicrotask(wrapInPlace);
+
+  const arrow = document.createElement("button");
+  arrow.type = "button";
+  arrow.className = "app-suggest-arrow";
+  arrow.tabIndex = -1; // Down does this from the keyboard
+  arrow.title = "Show suggestions";
+  arrow.textContent = "▾";
+  // Keeps focus in the field: mousedown is what would move it.
+  arrow.addEventListener("mousedown", (e) => e.preventDefault());
+  arrow.addEventListener("click", () => {
+    if (panelFor === input) {
+      closeSuggest();
+      return;
+    }
+    input.focus();
+    // The arrow shows everything, not only what matches the text already in
+    // the field: it is the way to see the choices, not to search them.
+    openSuggest(input, source, true);
+  });
+  wrap.appendChild(arrow);
+
   input.addEventListener("input", (e) => {
-    // A pick sends "input" too; that one must not reopen the list it closed.
-    if ((e as InputEvent).inputType !== undefined) open();
+    // Typing opens it. A pick sends "input" too, which must not reopen the
+    // list it just closed, and a pick has no inputType.
+    if ((e as InputEvent).inputType !== undefined) openSuggest(input, source, false);
   });
   input.addEventListener("blur", () => {
     if (panelFor === input) closeSuggest();
   });
+
   // Capture, so this runs before a tool's own Enter-to-add on the same field
   // (a capture listener on the target fires ahead of its plain ones), and a
   // highlighted pick can stop that Enter from also adding the entry.
@@ -63,7 +124,7 @@ export function attachSuggest(input: HTMLInputElement, source: SuggestSource): v
     if (panelFor !== input || !panel) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        open();
+        openSuggest(input, source, true);
       }
       return;
     }
@@ -100,14 +161,15 @@ function pick(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-function openSuggest(input: HTMLInputElement, source: SuggestSource): void {
+/** `everything` lists every choice regardless of the text in the field, for
+ *  the arrow and Down; typing narrows to what matches. */
+function openSuggest(input: HTMLInputElement, source: SuggestSource, everything: boolean): void {
   if (input.disabled || input.readOnly) return;
   const typed = input.value.trim().toLowerCase();
   const all = source(input.value.trim());
-  // Hidden when the field already holds exactly the one match: there is
-  // nothing left to choose.
-  const matches = all.filter((v) => !typed || v.toLowerCase().includes(typed)).slice(0, MAX_ROWS);
-  if (matches.length === 0 || (matches.length === 1 && matches[0].toLowerCase() === typed)) {
+  const matches = (everything || !typed ? all : all.filter((v) => v.toLowerCase().includes(typed))).slice(0, MAX_MATCHES);
+  // Typed text that already is the one match leaves nothing to choose.
+  if (matches.length === 0 || (!everything && matches.length === 1 && matches[0].toLowerCase() === typed)) {
     if (panelFor === input) closeSuggest();
     return;
   }
@@ -122,6 +184,7 @@ function openSuggest(input: HTMLInputElement, source: SuggestSource): void {
     row.className = "app-suggest-row";
     row.dataset.value = value;
     row.textContent = value;
+    if (value.toLowerCase() === typed) row.classList.add("is-current");
     // Mousedown moves focus, which would blur the field and close this first.
     row.addEventListener("mousedown", (e) => e.preventDefault());
     row.addEventListener("click", () => pick(input, value));
@@ -130,7 +193,8 @@ function openSuggest(input: HTMLInputElement, source: SuggestSource): void {
   document.body.appendChild(el);
   panel = el;
   panelFor = input;
-  position(el, input);
+  input.parentElement?.classList.add("is-open");
+  place(el, input.parentElement ?? input);
 
   // Positioned in window coordinates against a layout that may move, so it
   // is closed rather than chased, the same rule the menus follow.
@@ -139,7 +203,8 @@ function openSuggest(input: HTMLInputElement, source: SuggestSource): void {
   document.addEventListener(
     "pointerdown",
     (e) => {
-      if (!el.contains(e.target as Node) && e.target !== input) closeSuggest();
+      const target = e.target as Node;
+      if (!el.contains(target) && !(input.parentElement?.contains(target) ?? false)) closeSuggest();
     },
     { signal },
   );
@@ -154,17 +219,39 @@ function openSuggest(input: HTMLInputElement, source: SuggestSource): void {
   teardown = () => controller.abort();
 }
 
-/** Under the field and at least as wide, flipped above when there is no room
- *  below, and never off the side of the window. */
-function position(el: HTMLElement, input: HTMLElement): void {
-  const rect = input.getBoundingClientRect();
-  const gap = 3;
-  el.style.minWidth = `${Math.max(rect.width, 160)}px`;
-  const height = el.offsetHeight;
-  const below = window.innerHeight - rect.bottom - gap;
-  const flip = height > below && rect.top - gap > below;
-  el.style.top = flip ? `${Math.max(gap, rect.top - gap - height)}px` : `${rect.bottom + gap}px`;
-  el.style.left = `${Math.max(gap, Math.min(rect.left, window.innerWidth - el.offsetWidth - gap))}px`;
+/**
+ * Caps the list at MAX_ROWS, then puts it on whichever side of the field has
+ * room: below if it fits there, otherwise the side with more space, and no
+ * taller than that space. Measured from the rows themselves, the way
+ * menu.ts's capHeight is, so a theme's padding or font size cannot make the
+ * half row stop being a half row.
+ */
+function place(el: HTMLElement, anchor: HTMLElement): void {
+  const rows = el.querySelectorAll<HTMLElement>(".app-suggest-row");
+  el.style.maxHeight = "";
+  const anchorRect = anchor.getBoundingClientRect();
+  el.style.minWidth = `${Math.max(anchorRect.width, 160)}px`;
+
+  let capped = Infinity;
+  const whole = Math.floor(MAX_ROWS);
+  const cutRow = rows[whole];
+  if (cutRow) {
+    const box = el.getBoundingClientRect();
+    const at = cutRow.getBoundingClientRect();
+    capped = at.top - box.top + at.height * (MAX_ROWS - whole);
+  }
+  const natural = Math.min(el.getBoundingClientRect().height, capped);
+  const below = window.innerHeight - anchorRect.bottom - ANCHOR_GAP - EDGE_GAP;
+  const above = anchorRect.top - ANCHOR_GAP - EDGE_GAP;
+  const goBelow = natural <= below || below >= above;
+  const room = Math.max(rows[0]?.getBoundingClientRect().height ?? 24, goBelow ? below : above);
+  const height = Math.min(natural, room);
+  el.style.maxHeight = `${height}px`;
+
+  el.style.top = goBelow
+    ? `${anchorRect.bottom + ANCHOR_GAP}px`
+    : `${Math.max(EDGE_GAP, anchorRect.top - ANCHOR_GAP - height)}px`;
+  el.style.left = `${Math.max(EDGE_GAP, Math.min(anchorRect.left, window.innerWidth - el.offsetWidth - EDGE_GAP))}px`;
 }
 
 /** For a field fed from a <datalist> the app keeps filled: the same choices,
