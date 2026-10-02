@@ -2370,6 +2370,7 @@ export function topOpenKanbanModal(): Modal | null {
   const stack = [
     _confirmModal,
     _askModal,
+    _bulkAddModal,
     _lightboxModal,
     _cardStatsModal,
     _boardStatsModal,
@@ -3653,6 +3654,7 @@ function buildColumn(
         disabled: !canAdd,
         onClick: () => openQuickAdd(board, column, footer!, addBtn!, "bottom"),
       },
+      { label: "Add Several Cards…", onClick: () => openBulkAdd(board, column) },
       {
         label: column.collapsed ? "Expand Column" : "Collapse Column",
         onClick: () => {
@@ -3719,6 +3721,7 @@ function buildColumn(
       label: "Add Card at Bottom",
       onClick: () => openQuickAdd(board, column, footer, addBtn, "bottom"),
     },
+    { label: "Add Several Cards…", onClick: () => openBulkAdd(board, column) },
   ]);
   el.appendChild(footer);
 
@@ -3769,6 +3772,14 @@ function openQuickAdd(
   saveAndEdit.title = "Add the card and open it to fill in the rest";
   row.appendChild(saveAndEdit);
 
+  // The way into Add Several Cards that is not a right-click. Whatever is
+  // already typed goes with it as the first line.
+  const several = document.createElement("button");
+  several.type = "button";
+  several.textContent = "List…";
+  several.title = "Add several cards at once, one title per line";
+  row.appendChild(several);
+
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.className = "modal-cancel-btn";
@@ -3816,6 +3827,11 @@ function openQuickAdd(
 
   save.addEventListener("click", commit);
   saveAndEdit.addEventListener("click", commitAndOpen);
+  several.addEventListener("click", () => {
+    const typed = input.value;
+    close();
+    openBulkAdd(board, column, typed, position === "top" ? "top" : "bottom");
+  });
   cancel.addEventListener("click", close);
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -3854,6 +3870,125 @@ export function reopenQuickAdd(board: Board, column: Column, position: NewCardPo
   const footer = columnEl.querySelector<HTMLElement>(".kb-column-footer");
   const addBtn = footer?.querySelector<HTMLButtonElement>(".kb-column-add");
   if (footer && addBtn) openQuickAdd(board, column, footer, addBtn, position);
+}
+
+/* -----------------------------------------------------------------------------
+   ADD SEVERAL CARDS
+   -----------------------------------------------------------------------------
+   A pasted list becomes one card per line. The quick-add form already makes a
+   run of captures one action, but only one title at a time, and a list that
+   already exists somewhere else (notes, a chat, a meeting) is a paste rather
+   than a retype.
+
+   ALL OR NOTHING on room. A list that only partly fits would leave the reader
+   working out which lines made it, so it is refused whole with the number
+   that would fit, the same answer an agent adding cards gets.
+----------------------------------------------------------------------------- */
+
+let _bulkAddModal: Modal | null = null;
+/** Where the open Add Several Cards is adding to. Ids, not objects, so a board
+ *  or column deleted while it is open is caught at Add. */
+let bulkAddTarget: { boardId: string; columnId: string } | null = null;
+
+/** The titles a pasted list holds: one per line, trimmed, blank lines skipped,
+ *  and a leading list marker left off, since a list copied from notes or a
+ *  Markdown file usually arrives as "- Fix the thing" or "3. Fix the thing". */
+export function bulkTitles(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^(?:[-*+•]|\d+[.)])\s+/, "")
+        .replace(/^\[[ xX]?\]\s+/, "")
+        .trim(),
+    )
+    .filter((line) => line !== "");
+}
+
+function getBulkAddModal(): Modal {
+  if (_bulkAddModal) return _bulkAddModal;
+  const input = document.getElementById("kbBulkAddInput") as HTMLTextAreaElement;
+
+  _bulkAddModal = new Modal(document.getElementById("kbBulkAddBackdrop")!, {
+    closeOnEsc: true,
+    onOpen: () => setTimeout(() => input.focus(), 50),
+    onClosed: () => {
+      bulkAddTarget = null;
+    },
+  });
+
+  document.getElementById("kbBulkAddClose")!.addEventListener("click", () => _bulkAddModal!.close());
+  document.getElementById("kbBulkAddCancel")!.addEventListener("click", () => _bulkAddModal!.close());
+  document.getElementById("kbBulkAddSave")!.addEventListener("click", commitBulkAdd);
+  input.addEventListener("input", renderBulkAddCount);
+  // Enter is a new line here, which is the whole point of the box, so the
+  // keyboard way to finish is Ctrl+Enter.
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      commitBulkAdd();
+    }
+  });
+  return _bulkAddModal;
+}
+
+/** The Add button says how many it is about to make, so a paste that split
+ *  differently from what was expected shows before anything is made. */
+function renderBulkAddCount(): void {
+  const input = document.getElementById("kbBulkAddInput") as HTMLTextAreaElement;
+  const btn = document.getElementById("kbBulkAddSave") as HTMLButtonElement;
+  const n = bulkTitles(input.value).length;
+  btn.textContent = n === 0 ? "Add Cards" : `Add ${n} ${n === 1 ? "Card" : "Cards"}`;
+  btn.disabled = n === 0;
+}
+
+export function openBulkAdd(
+  board: Board,
+  column: Column,
+  text = "",
+  position: "top" | "bottom" = "bottom",
+): void {
+  topOpenKanbanModal()?.close({ handoff: true });
+  const modal = getBulkAddModal();
+  bulkAddTarget = { boardId: board.id, columnId: column.id };
+  document.getElementById("kbBulkAddWhere")!.textContent = `Into ${column.title} on ${board.name}.`;
+  (document.getElementById("kbBulkAddInput") as HTMLTextAreaElement).value = text.trim() ? `${text.trim()}\n` : "";
+  (document.getElementById("kbBulkAddPosition") as HTMLSelectElement).value = position;
+  renderBulkAddCount();
+  modal.open();
+}
+
+function commitBulkAdd(): void {
+  const target = bulkAddTarget;
+  if (!target) return;
+  const titles = bulkTitles((document.getElementById("kbBulkAddInput") as HTMLTextAreaElement).value);
+  if (titles.length === 0) return;
+
+  const refusal = incomingRefusal(target.boardId, target.columnId, titles.length);
+  if (refusal) {
+    flash(`No cards were added. ${refusal}`, "error", 8000);
+    return;
+  }
+  const board = getBoard(target.boardId)!;
+  const column = getColumn(board, target.columnId)!;
+  const atTop = (document.getElementById("kbBulkAddPosition") as HTMLSelectElement).value === "top";
+
+  /* In the order listed, wherever they go. At the bottom that is simply one
+     after another. At the top, each one after the first goes under the one
+     before it, or the list would come out upside down. */
+  let previous: Card | null = null;
+  for (const title of titles) {
+    const position: NewCardPosition = previous ? { below: previous.id } : atTop ? "top" : "bottom";
+    // Room was checked above, so this cannot come back null.
+    const card = createCard(board, column.id, title, position);
+    if (!card) break;
+    previous = card;
+  }
+
+  _bulkAddModal!.close();
+  renderAll();
+  flash(`Added ${titles.length} ${titles.length === 1 ? "card" : "cards"} to ${column.title}.`);
 }
 
 /* =============================================================================

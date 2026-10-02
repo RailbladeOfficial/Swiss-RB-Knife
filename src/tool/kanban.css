@@ -3150,3 +3150,15 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
   font-size: 0.68rem;
   color: var(--color-text-muted);
 }
+
+/* =============================================================================
+   ADD SEVERAL CARDS
+============================================================================= */
+
+.kb-bulk-add-input {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 160px;
+  font-size: 0.85rem;
+}

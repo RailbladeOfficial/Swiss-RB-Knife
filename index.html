@@ -9938,6 +9938,50 @@
   </div>
 
   <!-- =====================================================================
+       KANBAN: ADD SEVERAL CARDS
+       A list of titles, one card per line, into one column. Opened from the
+       board (a column's menus or its quick-add form), so it has a close and
+       no Back. See openBulkAdd() in kanban.ts.
+  ====================================================================== -->
+  <div id="kbBulkAddBackdrop" class="modal-backdrop" style="display: none;">
+    <div id="kbBulkAddModal" class="modal">
+      <div class="modal-header">
+        <span>Add Several Cards</span>
+        <button id="kbBulkAddClose" class="modal-close-btn modal-header-right" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body setup-body">
+        <div class="setup-form">
+          <p id="kbBulkAddWhere" class="subhint kb-tab-lead"></p>
+          <div class="setup-field">
+            <label for="kbBulkAddInput">Card Titles
+              <button type="button" class="info-trigger-btn kb-info-btn"
+                data-tooltip="One card per line, in the order they are listed. Blank lines are skipped, and a leading bullet or number (-, *, 1.) is left off the title.">&#8505;</button>
+            </label>
+            <textarea id="kbBulkAddInput" class="kb-bulk-add-input" rows="10" spellcheck="true"
+              placeholder="One card title per line"></textarea>
+          </div>
+          <div class="settings-row">
+            <span>Add Them At</span>
+            <select id="kbBulkAddPosition" class="settings-select">
+              <option value="bottom">Bottom of the Column</option>
+              <option value="top">Top of the Column</option>
+            </select>
+          </div>
+          <div class="setup-actions">
+            <button id="kbBulkAddSave">Add Cards</button>
+            <button id="kbBulkAddCancel" class="modal-cancel-btn">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
        APP CONFIRM
        The shell's own "are you sure", for actions that belong to the app
        rather than to one tool. Replaces what it was launched from, like every

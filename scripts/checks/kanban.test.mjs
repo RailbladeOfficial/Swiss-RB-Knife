@@ -2716,3 +2716,29 @@ test("Add to Global merges by name and never touches the board", () => {
   assert.match(fn, /markIndex\(\)/, "the new defaults are never saved");
   assert.match(fn, /flash\(/, "promoting says nothing about what it did");
 });
+
+test("Add Several Cards makes one card per line, in order, or none at all", () => {
+  /* Run, not matched: this is a pair of regular expressions, and a lost
+     backslash in one of them would still read correctly in a source match. */
+  const body = kbSlice("export function bulkTitles(", "\n}");
+  const titles = new Function("text", body.slice(body.indexOf("{") + 1));
+  assert.deepEqual(
+    titles(["Plain title", "", "  - Bullet  ", "* Star", "• Dot", "3. Numbered", "4) Paren", "- [ ] Todo", "[x] Done", "-5 degrees", "\r"].join("\r\n")),
+    ["Plain title", "Bullet", "Star", "Dot", "Numbered", "Paren", "Todo", "Done", "-5 degrees"],
+  );
+
+  // A list that does not fit is refused whole, before anything is made.
+  const commit = kbSlice("function commitBulkAdd(", "\n}");
+  assert.ok(
+    commit.indexOf("incomingRefusal(") !== -1 && commit.indexOf("incomingRefusal(") < commit.indexOf("createCard("),
+    "Add Several Cards makes cards before checking they fit",
+  );
+  // At the top, each card after the first goes under the last, or the list
+  // lands upside down.
+  assert.match(commit, /previous \? \{ below: previous\.id \}/, "a list added at the top comes out reversed");
+
+  // A right-click is not the only way in.
+  const quick = kbSlice("function openQuickAdd(", "\n}");
+  assert.match(quick, /openBulkAdd\(/, "Add Several Cards is reachable only from a menu");
+  assert.match(kbSlice("export function topOpenKanbanModal(", "\n}"), /_bulkAddModal,/, "a confirm opened over Add Several Cards stacks on it");
+});
