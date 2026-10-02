@@ -1837,7 +1837,7 @@ function toolHeaderItems(): MenuItem[] {
  *  same way the key does. */
 function appMenuItems(): MenuItem[] {
   return orderGlobalMenu(settings.globalMenuItems, settings.globalMenuSort)
-    .filter((it) => it.shown && globalMenuRowAvailable(it.id) && (GLOBAL_MENU_WHEN[it.id]?.() ?? true))
+    .filter((it) => (it.shown || keptForImmersive(it.id)) && globalMenuRowAvailable(it.id) && (GLOBAL_MENU_WHEN[it.id]?.() ?? true))
     .map((it) => ({
       label: globalMenuDef(it.id)!.label,
       danger: it.id === GLOBAL_MENU_EXIT_ID,
@@ -1859,6 +1859,14 @@ const GLOBAL_MENU_ACTIONS: Record<string, () => void> = {
   "tts-set": quickSetMessage,
   [GLOBAL_MENU_EXIT_ID]: () => openExitModal(),
 };
+
+/** Toggle View, hidden in the editor but kept in the menu while a view mode
+ *  has hidden the sidebar and title bar, if that override is on. Without it,
+ *  Bare mode with Toggle View hidden leaves nothing on screen that leads back
+ *  out, and F11 is the only way. */
+function keptForImmersive(id: string): boolean {
+  return id === "view" && settings.globalMenuKeepViewInImmersive && isImmersive();
+}
 
 /** Rows that only make sense some of the time. End Activity with nothing
  *  running would be a row whose only outcome is an error. */
@@ -2332,6 +2340,7 @@ async function loadSettings(): Promise<void> {
       globalMenuSort: GLOBAL_MENU_SORTS.includes(merged.globalMenuSort as GlobalMenuSort)
         ? (merged.globalMenuSort as GlobalMenuSort)
         : DEFAULT_SETTINGS.globalMenuSort,
+      globalMenuKeepViewInImmersive: merged.globalMenuKeepViewInImmersive !== false,
     });
   } catch (err) {
     /* Opens on defaults, so the app is usable. It does NOT then write them

@@ -84,6 +84,16 @@ test("a quick action's row in the editor names its tool, and the menu does not",
   assert.doesNotMatch(slice("src/core/shell.ts", "function appMenuItems(", "\n}"), /toolLabel|ALL_TOOLS/, "the menu itself names the tool");
 });
 
+test("Toggle View can be kept in the menu while the sidebar is hidden, as its own switch", () => {
+  const shell = read("src/core/shell.ts");
+  assert.match(slice("src/core/shell.ts", "function appMenuItems(", "\n}"), /it\.shown \|\| keptForImmersive\(it\.id\)/, "a hidden Toggle View is never kept");
+  assert.match(slice("src/core/shell.ts", "function keptForImmersive(", "\n}"), /id === "view" && settings\.globalMenuKeepViewInImmersive && isImmersive\(\)/, "the override ignores its switch or the view mode");
+  assert.match(shell, /globalMenuKeepViewInImmersive: merged\.globalMenuKeepViewInImmersive !== false/, "the switch is not read back on load, or defaults off");
+  const edit = read("src/core/menu-edit.ts");
+  assert.match(slice("src/core/menu-edit.ts", "function render(): void {", "\n}"), /keepViewToggle\.checked = settings\.globalMenuKeepViewInImmersive/, "the switch reverts when the editor reopens");
+  assert.match(edit, /keepViewToggle\.addEventListener\("change"/, "the switch changes nothing");
+});
+
 test("the editor lists hidden rows in their own group, like Edit Home/Sidebar", () => {
   const render = slice("src/core/menu-edit.ts", "function render(): void {", "\n}");
   assert.match(render, /listEl\.replaceChildren\(\.\.\.shown\.map\(buildRow\)\)/, "hidden rows are mixed into the shown list");

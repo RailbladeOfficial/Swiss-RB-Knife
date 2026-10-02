@@ -52,6 +52,8 @@ const listEl = document.getElementById("globalMenuEditList")!;
 const hiddenListEl = document.getElementById("globalMenuEditHiddenList")!;
 const hiddenSectionEl = document.getElementById("globalMenuEditHiddenSection")!;
 const sortSelect = document.getElementById("globalMenuSortSelect") as HTMLSelectElement;
+const keepViewToggle = document.getElementById("globalMenuKeepViewToggle") as HTMLInputElement;
+const keepViewLabel = document.getElementById("globalMenuKeepViewLabel")!;
 const badge = document.getElementById("globalMenuBadge")!;
 
 /** The rows in the order the menu draws them. */
@@ -104,6 +106,15 @@ function buildRow(item: GlobalMenuItemState): HTMLElement {
   name.className = "sidebar-edit-name";
   name.textContent = def.label;
   row.appendChild(name);
+
+  // Hidden, but still in the menu while the sidebar is hidden, if the
+  // override is on. Said here, or the row reads as off when it is not.
+  if (item.id === "view" && !item.shown && settings.globalMenuKeepViewInImmersive) {
+    const note = document.createElement("span");
+    note.className = "global-menu-edit-note";
+    note.textContent = "Still shows while the sidebar is hidden";
+    row.appendChild(note);
+  }
 
   if (available && def.whenNote) {
     const note = document.createElement("span");
@@ -202,6 +213,8 @@ function commitOrderFromDom(): void {
    their own underneath, the way Edit Home/Sidebar splits them. A hidden row
    has no place in the menu, so it has no order to drag. */
 function render(): void {
+  keepViewToggle.checked = settings.globalMenuKeepViewInImmersive;
+  keepViewLabel.textContent = settings.globalMenuKeepViewInImmersive ? "On" : "Off";
   const rows = orderedRows();
   const shown = rows.filter((it) => it.shown);
   const hidden = rows.filter((it) => !it.shown);
@@ -251,7 +264,14 @@ document.getElementById("globalMenuUnhideAllBtn")!.addEventListener("click", () 
   flash(unhide.length === 1 ? "1 row unhidden" : `${unhide.length} rows unhidden`, "success");
 });
 
+keepViewToggle.addEventListener("change", () => {
+  settings.globalMenuKeepViewInImmersive = keepViewToggle.checked;
+  saveSettings();
+  render();
+});
+
 document.getElementById("globalMenuResetBtn")!.addEventListener("click", () => {
+  settings.globalMenuKeepViewInImmersive = true;
   commit(freshGlobalMenu(), "classic");
   flash("Right-click menu reset to default", "success");
 });

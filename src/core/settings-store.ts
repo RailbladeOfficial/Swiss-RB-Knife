@@ -190,6 +190,11 @@ export type ShellSettings = {
    *  Custom sort. See core/global-menu.ts. */
   globalMenuItems: GlobalMenuItemState[];
   globalMenuSort: GlobalMenuSort;
+  /** Shows Toggle View in the right-click menu while a view mode has hidden
+   *  the sidebar and title bar, even if it is switched off. In those modes
+   *  the menu is the only way back by mouse, and Toggle View is the row that
+   *  brings everything else back. On by default. */
+  globalMenuKeepViewInImmersive: boolean;
 };
 
 export const DEFAULT_SETTINGS: ShellSettings = {
@@ -236,6 +241,7 @@ export const DEFAULT_SETTINGS: ShellSettings = {
   scrollbars: [],
   globalMenuItems: freshGlobalMenu(),
   globalMenuSort: "classic",
+  globalMenuKeepViewInImmersive: true,
 };
 
 /** The live settings object. Exported as a `let` so importers see reassignments
