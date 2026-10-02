@@ -66,16 +66,16 @@ const HOLIDAY_WINDOWS_TIGHT: Record<string, HolidayWindow> = {
 };
 
 const HOLIDAY_WINDOWS_WIDE: Record<string, HolidayWindow> = {
-  valentine: { startMonth: 2, startDay: 7, endMonth: 2, endDay: 14 }, // week of Valentine's Day
+  valentine: { startMonth: 2, startDay: 12, endMonth: 2, endDay: 15 }, // a few days either side of Valentine's Day
   rainbow: { startMonth: 6, startDay: 1, endMonth: 6, endDay: 30 }, // Pride Month (same either way)
-  patriot: { startMonth: 6, startDay: 28, endMonth: 7, endDay: 4 }, // Independence Day week
+  patriot: { startMonth: 7, startDay: 1, endMonth: 7, endDay: 7 }, // first week of July
   halloween: { startMonth: 10, startDay: 1, endMonth: 10, endDay: 31 }, // all of October
   christmas: { startMonth: 12, startDay: 1, endMonth: 12, endDay: 26 }, // all of December through the 26th
 };
 
 /** Whether `now`'s month/day falls within [start, end] (inclusive), where the
- *  range is expressed as month*100+day so e.g. Jun 28 (628) – Jul 4 (704)
- *  compares correctly across the month boundary. */
+ *  range is expressed as month*100+day so a window like Jun 28 (628) – Jul 4
+ *  (704) would compare correctly across the month boundary. */
 function isWithinMonthDayRange(now: Date, win: HolidayWindow): boolean {
   const val = (now.getMonth() + 1) * 100 + now.getDate();
   const startVal = win.startMonth * 100 + win.startDay;
