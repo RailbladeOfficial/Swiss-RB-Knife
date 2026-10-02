@@ -1709,7 +1709,7 @@ export function isImmersive(): boolean {
   return immersiveStage > 0;
 }
 
-/** Moves to the next view mode, wrapping Standard → Spacious → Bare →
+/** Moves to the next view mode, wrapping Standard → Spacious → Fullscreen →
  *  Standard. What F11 does, and what the Toggle View row on the background
  *  menu does, because they are the same control with two faces. */
 function cycleViewMode(): void {
@@ -1833,7 +1833,7 @@ function toolHeaderItems(): MenuItem[] {
 /** The rows that mean the same thing everywhere in the app.
  *
  *  Toggle View is the same cycle F11 runs, all three modes rather than a
- *  two-way switch, so the menu can reach Bare and can walk back out of it the
+ *  two-way switch, so the menu can reach Fullscreen and can walk back out of it the
  *  same way the key does. */
 function appMenuItems(): MenuItem[] {
   return orderGlobalMenu(settings.globalMenuItems, settings.globalMenuSort)
@@ -1862,7 +1862,7 @@ const GLOBAL_MENU_ACTIONS: Record<string, () => void> = {
 
 /** Toggle View, hidden in the editor but kept in the menu while a view mode
  *  has hidden the sidebar and title bar, if that override is on. Without it,
- *  Bare mode with Toggle View hidden leaves nothing on screen that leads back
+ *  Fullscreen with Toggle View hidden leaves nothing on screen that leads back
  *  out, and F11 is the only way. */
 function keptForImmersive(id: string): boolean {
   return id === "view" && settings.globalMenuKeepViewInImmersive && isImmersive();
