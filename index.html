@@ -3682,6 +3682,16 @@
         <p class="sidebar-edit-hint">The rows at the end of every right-click menu. Drag to reorder, which switches
           you to a custom order. Click the eye to show or hide a row. Exit always stays last.</p>
         <div id="globalMenuEditList" class="sidebar-edit-list"></div>
+
+        <div id="globalMenuEditHiddenSection" style="display:none;">
+          <div class="sidebar-edit-section-divider">
+            <span>Hidden</span>
+            <button id="globalMenuUnhideAllBtn" class="sidebar-unhide-all-btn"
+              title="Show every hidden row whose tool is turned on">Unhide All</button>
+          </div>
+          <div id="globalMenuEditHiddenList" class="sidebar-edit-list"></div>
+        </div>
+
         <div class="global-menu-edit-actions">
           <button id="globalMenuResetBtn" class="modal-cancel-btn">Reset to Default</button>
         </div>

@@ -49,6 +49,8 @@ const EYE_SHOWN_SVG = `<svg ${EYE_SVG_ATTRS}><path d="M1 12s4-8 11-8 11 8 11 8-4
 const EYE_HIDDEN_SVG = `<svg ${EYE_SVG_ATTRS}><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
 
 const listEl = document.getElementById("globalMenuEditList")!;
+const hiddenListEl = document.getElementById("globalMenuEditHiddenList")!;
+const hiddenSectionEl = document.getElementById("globalMenuEditHiddenSection")!;
 const sortSelect = document.getElementById("globalMenuSortSelect") as HTMLSelectElement;
 const badge = document.getElementById("globalMenuBadge")!;
 
@@ -83,7 +85,7 @@ function buildRow(item: GlobalMenuItemState): HTMLElement {
   const def = globalMenuDef(item.id)!;
   const available = globalMenuRowAvailable(item.id);
   const isExit = item.id === GLOBAL_MENU_EXIT_ID;
-  const draggable = available && !isExit;
+  const draggable = available && !isExit && item.shown;
 
   const row = document.createElement("div");
   row.className = "sidebar-edit-item";
@@ -164,26 +166,39 @@ function attachDrag(row: HTMLElement, id: string): void {
   row.addEventListener("drop", (e) => e.preventDefault());
 }
 
+/** Reads the shown list's order back after a drag. Only the shown rows move;
+ *  the hidden ones keep their order and follow them. */
 function commitOrderFromDom(): void {
   const ids = Array.from(listEl.querySelectorAll<HTMLElement>("[data-key]")).map((el) => el.dataset.key!);
-  const current = orderedRows().map((it) => it.id);
+  const current = orderedRows().filter((it) => it.shown).map((it) => it.id);
   // A drag that moved nothing must not switch the sort to Custom.
   if (ids.length !== current.length || ids.every((id, i) => id === current[i])) {
     render();
     return;
   }
   const byId = new Map(settings.globalMenuItems.map((it) => [it.id, it]));
-  const next = ids.map((id) => byId.get(id)).filter((it): it is GlobalMenuItemState => it !== undefined);
-  if (next.length !== settings.globalMenuItems.length) {
+  const shown = ids.map((id) => byId.get(id)).filter((it): it is GlobalMenuItemState => it !== undefined);
+  const hidden = orderedRows().filter((it) => !it.shown);
+  // Dropped whole if the list and the setting disagree about how many there
+  // are, the house rule for every dragged list.
+  if (shown.length + hidden.length !== settings.globalMenuItems.length) {
     render();
     return;
   }
   // orderGlobalMenu puts Exit back last if the drag left something under it.
-  commit(orderGlobalMenu(next, "custom"), "custom");
+  commit(orderGlobalMenu([...shown, ...hidden], "custom"), "custom");
 }
 
+/* Shown rows on top, in menu order and draggable; hidden ones in a group of
+   their own underneath, the way Edit Home/Sidebar splits them. A hidden row
+   has no place in the menu, so it has no order to drag. */
 function render(): void {
-  listEl.replaceChildren(...orderedRows().map(buildRow));
+  const rows = orderedRows();
+  const shown = rows.filter((it) => it.shown);
+  const hidden = rows.filter((it) => !it.shown);
+  listEl.replaceChildren(...shown.map(buildRow));
+  hiddenListEl.replaceChildren(...hidden.map(buildRow));
+  hiddenSectionEl.style.display = hidden.length > 0 ? "" : "none";
   sortSelect.value = settings.globalMenuSort;
   refreshGlobalMenuBadge();
 }
@@ -215,6 +230,16 @@ sortSelect.addEventListener("change", () => {
   // what is on screen rather than from an order nobody can see.
   commit(orderGlobalMenu(settings.globalMenuItems, sort), sort);
   flash(sort === "classic" ? "Classic order" : sort === "az" ? "Sorted A-Z" : "Sorted Z-A", "success");
+});
+
+/** Shows every hidden row whose tool is on. A row whose tool is off stays
+ *  hidden: switching it on would change nothing in the menu. */
+document.getElementById("globalMenuUnhideAllBtn")!.addEventListener("click", () => {
+  const unhide = settings.globalMenuItems.filter((it) => !it.shown && globalMenuRowAvailable(it.id));
+  if (unhide.length === 0) return;
+  const ids = new Set(unhide.map((it) => it.id));
+  commit(settings.globalMenuItems.map((it) => (ids.has(it.id) ? { ...it, shown: true } : it)));
+  flash(unhide.length === 1 ? "1 row unhidden" : `${unhide.length} rows unhidden`, "success");
 });
 
 document.getElementById("globalMenuResetBtn")!.addEventListener("click", () => {

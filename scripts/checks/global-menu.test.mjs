@@ -76,3 +76,12 @@ test("every row does something, and a tool's row needs its tool", () => {
   assert.match(slice("src/core/shell.ts", "function appMenuItems(", "\n}"), /globalMenuRowAvailable\(it\.id\)/, "a tool's row shows while its tool is off");
   assert.match(shell, /globalMenuItems: normalizeGlobalMenu\(merged\.globalMenuItems\)/, "the stored rows are not read back on load");
 });
+
+test("the editor lists hidden rows in their own group, like Edit Home/Sidebar", () => {
+  const render = slice("src/core/menu-edit.ts", "function render(): void {", "\n}");
+  assert.match(render, /listEl\.replaceChildren\(\.\.\.shown\.map\(buildRow\)\)/, "hidden rows are mixed into the shown list");
+  assert.match(render, /hiddenListEl\.replaceChildren\(\.\.\.hidden\.map\(buildRow\)\)/, "hidden rows have no group of their own");
+  assert.match(slice("src/core/menu-edit.ts", "function buildRow(", "\n}"), /draggable = available && !isExit && item\.shown/, "a hidden row can be dragged");
+  // A drag reorders the shown rows only, and keeps the hidden ones.
+  assert.match(slice("src/core/menu-edit.ts", "function commitOrderFromDom(", "\n}"), /\[\.\.\.shown, \.\.\.hidden\]/, "a drag drops the hidden rows");
+});
