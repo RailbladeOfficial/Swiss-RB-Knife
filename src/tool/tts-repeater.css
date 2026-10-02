@@ -279,6 +279,24 @@
    rather than a label suffix.
 ========================================================================== */
 
+/* The Home card's dot: the sidebar's, in the card's top right corner. */
+.tool-card.tts-speaking {
+  position: relative;
+}
+
+.tool-card.tts-speaking::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-panel);
+  pointer-events: none;
+}
+
 .nav-item.tts-speaking .nav-icon {
   position: relative;
 }

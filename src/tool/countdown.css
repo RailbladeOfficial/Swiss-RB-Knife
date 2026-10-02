@@ -1105,6 +1105,31 @@
   animation: cd-running-pulse 1.6s ease-in-out infinite;
 }
 
+/* The Home card while a countdown runs: a ring round the card's edge that
+   drains clockwise from the top. --cd-left (0 to 1) is set every tick by
+   renderHomeCardRing(). Drawn on a layer that ignores the pointer, masked to
+   a band the width of a border, so the card underneath is untouched. */
+.tool-card.cd-card-ring {
+  position: relative;
+}
+
+.tool-card.cd-card-ring::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 3px;
+  border-radius: inherit;
+  background: conic-gradient(var(--color-accent) calc(var(--cd-left, 0) * 1turn), transparent 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.tool-card.cd-card-ring-paused::before {
+  opacity: 0.45;
+}
+
 @keyframes cd-running-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50%      { opacity: 0.45; transform: scale(0.8); }

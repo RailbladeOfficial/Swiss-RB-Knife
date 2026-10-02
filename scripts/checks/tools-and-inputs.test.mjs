@@ -1249,3 +1249,18 @@ test("Auto-Backup's note before a backup comes after validation and before the c
   const onOpen = slice("src/tool/auto-backup.ts", "setupModal = new Modal(", "\n  });");
   assert.match(onOpen, /renderSetupPreBackup\(\)/, "the note's Setup row reverts on reopen");
 });
+
+test("TTS Repeater and Countdown show they are running on their Home cards too", () => {
+  /* The sidebar dot only helps with the sidebar open. Home is the other place
+     you come back to, so the card says the same thing. */
+  const tts = read("src/tool/tts-repeater.ts");
+  assert.match(tts, /'\.tool-card\[data-tool="tts-repeater"\]'\)\s*\?\.classList\.toggle\("tts-speaking", running\)/, "TTS Repeater's Home card does not show it is running");
+  assert.match(read("src/tool/tts-repeater.css"), /\.tool-card\.tts-speaking::after/, "the Home card dot is never drawn");
+
+  // Repainted on every render, which is every tick, and cleared when the run ends.
+  assert.match(slice("src/tool/countdown.ts", "function render(): void {", "if (!session) {"), /renderHomeCardRing\(\);/, "the Home card ring is not repainted with the clock");
+  const ring = slice("src/tool/countdown.ts", "function renderHomeCardRing(", "\n}");
+  assert.match(ring, /session !== null && remaining > 0/, "the ring shows with no countdown running");
+  assert.match(ring, /removeProperty\("--cd-left"\)/, "the ring's progress outlives the countdown");
+  assert.match(read("src/tool/countdown.css"), /\.tool-card\.cd-card-ring::before[\s\S]*?pointer-events: none/, "the ring can catch clicks meant for the card");
+});

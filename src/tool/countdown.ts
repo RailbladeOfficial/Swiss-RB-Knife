@@ -1521,6 +1521,7 @@ function render(): void {
   document
     .querySelector<HTMLElement>('.nav-item[data-tool="countdown"]')
     ?.classList.toggle("cd-running", active && session!.pausedAt === null && remainingMs(session!) > 0);
+  renderHomeCardRing();
 
   if (!session) {
     // Idle: the clock shows the pending duration, so it doubles as the field
@@ -1574,6 +1575,24 @@ function render(): void {
 
   renderProgress(remaining / spanMs(session), !paused && remaining > 0);
   renderDisplay();
+}
+
+/**
+ * The Home card's ring: a band round the card's edge that drains clockwise
+ * from the top as the countdown runs, so the time left can be read from Home
+ * without opening the tool. Shown for a session that has time left, held
+ * still and dimmed while paused, and gone once it rings or ends. Repainted
+ * on every render, which is every tick of a running clock.
+ */
+function renderHomeCardRing(): void {
+  const card = document.querySelector<HTMLElement>('.tool-card[data-tool="countdown"]');
+  if (!card) return;
+  const remaining = session ? remainingMs(session) : 0;
+  const showing = session !== null && remaining > 0;
+  card.classList.toggle("cd-card-ring", showing);
+  card.classList.toggle("cd-card-ring-paused", showing && session!.pausedAt !== null);
+  if (showing) card.style.setProperty("--cd-left", String(clampFraction(remaining / spanMs(session!))));
+  else card.style.removeProperty("--cd-left");
 }
 
 /** The quick-pick buttons under the memo field, rebuilt from saved presets. */

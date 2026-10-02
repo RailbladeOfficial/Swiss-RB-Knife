@@ -805,6 +805,10 @@ function syncRunningUI(): void {
   document
     .querySelector<HTMLElement>('.nav-item[data-tool="tts-repeater"]')
     ?.classList.toggle("tts-speaking", running);
+  // The same dot on its Home card, for the same reason.
+  document
+    .querySelector<HTMLElement>('.tool-card[data-tool="tts-repeater"]')
+    ?.classList.toggle("tts-speaking", running);
 }
 
 /** Shows/hides the repeat-count field and refreshes the slider read-outs and
