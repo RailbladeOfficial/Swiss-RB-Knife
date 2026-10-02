@@ -3162,3 +3162,56 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
   min-height: 160px;
   font-size: 0.85rem;
 }
+
+/* =============================================================================
+   CARD TEMPLATES
+============================================================================= */
+
+.kb-template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.kb-template-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.kb-template-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.kb-template-row-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kb-template-edit-modal {
+  width: min(520px, 94vw);
+}
+
+.kb-template-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font-size: 0.85rem;
+}
+
+/* The chosen tags and the search after them, the same row a card draws. */
+.kb-template-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}

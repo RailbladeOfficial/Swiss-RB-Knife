@@ -103,6 +103,7 @@ import {
   stampCard,
   tagColor,
   topOpenKanbanModal,
+  saveCardAsTemplate,
 } from "./kanban";
 import {
   ADVANCE_LABELS,
@@ -370,6 +371,10 @@ export function getCardModal(): Modal {
             openCard(copy.id);
           }
         },
+      },
+      {
+        label: "Save as Template…",
+        onClick: () => saveCardAsTemplate(card, () => openCard(card.id)),
       },
       {
         label: "Copy Title",

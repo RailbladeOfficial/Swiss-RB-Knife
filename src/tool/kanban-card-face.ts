@@ -74,6 +74,7 @@ import {
   stepCardSelection,
   tagColor,
   trimTo,
+  saveCardAsTemplate,
 } from "./kanban";
 import {
   authorLabel,
@@ -905,6 +906,7 @@ function boardCardMenu(card: Card): MenuItem[] {
         }
       },
     },
+    { label: "Save as Template…", onClick: () => saveCardAsTemplate(card) },
     {
       label: "Copy Title",
       onClick: () => {

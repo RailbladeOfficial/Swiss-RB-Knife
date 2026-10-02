@@ -371,6 +371,29 @@ export interface Card {
   createdBy?: CardAuthor;
 }
 
+/**
+ * A card a board can make again and again: the weekly review, the monthly
+ * invoice run. A template holds what the card STARTS with and nothing that
+ * only means something once a card exists (no number, dates, comments or
+ * attachments), and making a card from it copies those fields across, after
+ * which the two have nothing to do with each other.
+ *
+ * Per board, like the tags it names: a tag id from another board is not one
+ * this board's cards can wear.
+ */
+export interface CardTemplate {
+  id: string;
+  /** What the template is called in pickers. The card's own title is `title`. */
+  name: string;
+  title: string;
+  description: string;
+  priority: Priority;
+  effort: Effort;
+  tagIds: string[];
+  /** Checklist lines. Each becomes an unticked subtask on the new card. */
+  subtasks: string[];
+}
+
 export interface Column {
   id: string;
   title: string;
@@ -450,12 +473,14 @@ export interface Board {
    *  changes, which is the entire point of storing the exceptions rather than
    *  a full copy. */
   overrides: Partial<BoardScopedSettings>;
+  /** Cards this board can make from a pattern. See CardTemplate. */
+  templates: CardTemplate[];
 }
 
 /** The board fields that live in the always-plaintext index. */
 export type BoardMeta = Omit<
   Board,
-  "columns" | "nextCardNumber" | "tagCategories" | "tags" | "overrides"
+  "columns" | "nextCardNumber" | "tagCategories" | "tags" | "overrides" | "templates"
 >;
 
 /** The board fields that live in the per-board file. Its tags are in here
@@ -468,6 +493,7 @@ export interface BoardContents {
   tagCategories: TagCategory[];
   tags: Tag[];
   overrides: Partial<BoardScopedSettings>;
+  templates: CardTemplate[];
 }
 
 /**
@@ -715,6 +741,7 @@ export const SAVE_DEBOUNCE_MS = 400;
 export const MAX_CARDS_PER_BOARD = 5000;
 export const MAX_COLUMNS_PER_BOARD = 24;
 export const MAX_SUBTASKS_PER_CARD = 100;
+export const MAX_TEMPLATES_PER_BOARD = 50;
 
 export const MAX_TITLE_LEN = 200;
 export const MAX_DESC_LEN = 8000;

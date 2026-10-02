@@ -101,6 +101,7 @@ import type {
   BoardSortMode,
   Card,
   CardAuthor,
+  CardTemplate,
   CardColorMode,
   CardComment,
   CardDates,
@@ -143,6 +144,7 @@ import {
   MAX_LEVEL_NAME_LEN,
   MAX_SCALE_LEVELS,
   MAX_SUBTASKS_PER_CARD,
+  MAX_TEMPLATES_PER_BOARD,
   MAX_TITLE_LEN,
   NO_LEVEL,
   SAVE_DEBOUNCE_MS,
@@ -755,6 +757,7 @@ async function loadBoardContents(board: Board): Promise<void> {
   board.tagCategories = contents.tagCategories;
   board.tags = contents.tags;
   board.overrides = contents.overrides;
+  board.templates = contents.templates;
 
   // Replace rather than append, so re-loading a board (after a restore, say)
   // cannot leave two copies of the same card in the array.
@@ -813,6 +816,7 @@ function buildContents(board: Board): BoardContents {
     tagCategories: board.tagCategories,
     tags: board.tags,
     overrides: board.overrides,
+    templates: board.templates,
   };
 }
 
@@ -1391,6 +1395,7 @@ function normalizeBoardMeta(raw: unknown): Board | null {
     tagCategories: [],
     tags: [],
     overrides: {},
+    templates: [],
   };
 }
 
@@ -1418,6 +1423,37 @@ function normalizeContents(raw: Partial<BoardContents>): BoardContents {
       ? raw.tags.map(normalizeTag).filter((t): t is Tag => t !== null)
       : [],
     overrides: normalizeOverrides(raw.overrides),
+    // Absent in every board file written before templates existed.
+    templates: Array.isArray(raw.templates)
+      ? raw.templates
+          .map(normalizeTemplate)
+          .filter((t): t is CardTemplate => t !== null)
+          .slice(0, MAX_TEMPLATES_PER_BOARD)
+      : [],
+  };
+}
+
+/** A stored template, or null when there is not enough of one to use. Its
+ *  levels are kept as written for the same reason a card's are (see
+ *  normalizeLevelId); its tag ids are swept against the board in reconcile. */
+function normalizeTemplate(raw: unknown): CardTemplate | null {
+  if (!raw || typeof raw !== "object") return null;
+  const t = raw as Partial<CardTemplate>;
+  if (typeof t.id !== "string" || !t.id) return null;
+  return {
+    id: t.id,
+    name: trimTo(t.name, 120) || "Untitled Template",
+    title: trimTo(t.title, MAX_TITLE_LEN),
+    description: trimTo(t.description, MAX_DESC_LEN),
+    priority: normalizeLevelId(t.priority),
+    effort: normalizeLevelId(t.effort),
+    tagIds: Array.isArray(t.tagIds) ? t.tagIds.filter((id) => typeof id === "string") : [],
+    subtasks: Array.isArray(t.subtasks)
+      ? t.subtasks
+          .filter((s): s is string => typeof s === "string" && s.trim() !== "")
+          .map((s) => trimTo(s, MAX_TITLE_LEN))
+          .slice(0, MAX_SUBTASKS_PER_CARD)
+      : [],
   };
 }
 
@@ -1621,7 +1657,13 @@ function reconcile(): void {
   for (const board of boards) {
     const categoryIds = new Set(board.tagCategories.map((c) => c.id));
     board.tags = board.tags.filter((t) => categoryIds.has(t.categoryId));
-    liveTagIdsByBoard.set(board.id, new Set(board.tags.map((t) => t.id)));
+    const liveTagIds = new Set(board.tags.map((t) => t.id));
+    liveTagIdsByBoard.set(board.id, liveTagIds);
+    // A template names tags the same way a card does, and lives in the same
+    // file as them, so it is swept the same way.
+    for (const template of board.templates) {
+      template.tagIds = template.tagIds.filter((id) => liveTagIds.has(id));
+    }
   }
 
   cards = cards.filter((card) => {
@@ -2371,6 +2413,7 @@ export function topOpenKanbanModal(): Modal | null {
     _confirmModal,
     _askModal,
     _bulkAddModal,
+    _templateEditModal,
     _lightboxModal,
     _cardStatsModal,
     _boardStatsModal,
@@ -3628,6 +3671,20 @@ function buildColumn(
   });
   head.appendChild(collapseBtn);
 
+  // Only once the board has a template: a button that can only ever open an
+  // empty list is clutter on every column.
+  if (board.templates.length > 0) {
+    const templateBtn = document.createElement("button");
+    templateBtn.className = "kb-icon-btn kb-column-btn";
+    templateBtn.type = "button";
+    templateBtn.title = "New card from a template";
+    templateBtn.textContent = "⧉";
+    templateBtn.addEventListener("click", (e) =>
+      openMenu(e.currentTarget as HTMLElement, templateMenu(board, column)),
+    );
+    head.appendChild(templateBtn);
+  }
+
   const editBtn = document.createElement("button");
   editBtn.className = "kb-icon-btn kb-column-btn";
   editBtn.type = "button";
@@ -3655,6 +3712,9 @@ function buildColumn(
         onClick: () => openQuickAdd(board, column, footer!, addBtn!, "bottom"),
       },
       { label: "Add Several Cards…", onClick: () => openBulkAdd(board, column) },
+      ...(board.templates.length > 0
+        ? [{ label: "New Card from Template", submenu: templateMenu(board, column) }]
+        : []),
       {
         label: column.collapsed ? "Expand Column" : "Collapse Column",
         onClick: () => {
@@ -3722,6 +3782,9 @@ function buildColumn(
       onClick: () => openQuickAdd(board, column, footer, addBtn, "bottom"),
     },
     { label: "Add Several Cards…", onClick: () => openBulkAdd(board, column) },
+    ...(board.templates.length > 0
+      ? [{ label: "New Card from Template", submenu: templateMenu(board, column) }]
+      : []),
   ]);
   el.appendChild(footer);
 
@@ -3989,6 +4052,316 @@ function commitBulkAdd(): void {
   _bulkAddModal!.close();
   renderAll();
   flash(`Added ${titles.length} ${titles.length === 1 ? "card" : "cards"} to ${column.title}.`);
+}
+
+/* =============================================================================
+   CARD TEMPLATES
+   -----------------------------------------------------------------------------
+   A card a board makes again and again. Made in Board Setup > Templates or
+   from a card ("Save as Template"), and used from a column: the template
+   button in its header, or its right-click menus.
+
+   A card made from a template is an ordinary card from then on. Editing the
+   template later changes the cards it makes next, never the ones it made.
+============================================================================= */
+
+let _templateEditModal: Modal | null = null;
+/** Which board and template the editor has open. Handed in by the opener and
+ *  never read off Board Setup, which clears its own board id as it steps
+ *  aside (see the 2026-09-13 standard on handoffs). Null template id is a new
+ *  template. */
+let templateEdit: { boardId: string; templateId: string | null } | null = null;
+/** The tags the editor is showing, applied to the template only on Save. */
+let templateEditTagIds = new Set<string>();
+
+/** Makes a card from a template at the bottom of a column. Null when the board
+ *  has no room, which createCard has already said. */
+export function cardFromTemplate(board: Board, columnId: string, template: CardTemplate): Card | null {
+  const card = createCard(board, columnId, template.title || template.name, "bottom");
+  if (!card) return null;
+  card.description = template.description;
+  card.priority = template.priority;
+  card.effort = template.effort;
+  // Only tags the board still has. reconcile keeps these clean, but a card is
+  // the wrong place to find out it did not.
+  const live = new Set(board.tags.map((t) => t.id));
+  card.tagIds = template.tagIds.filter((id) => live.has(id));
+  card.subtasks = template.subtasks.map((text) => ({ id: newId(), text, done: false }));
+  touchBoard(board);
+  return card;
+}
+
+/** One row per template, for a column's menus and its header button. */
+function templateMenu(board: Board, column: Column): MenuItem[] {
+  return board.templates.map((template) => ({
+    label: template.name,
+    onClick: () => {
+      const card = cardFromTemplate(board, column.id, template);
+      if (!card) return;
+      renderAll();
+      flash(`Added #${card.number} from ${template.name}.`);
+    },
+  }));
+}
+
+/** Saves a card's starting fields as a new template on its board. Asks for a
+ *  name first, offering the card's title. */
+export function saveCardAsTemplate(card: Card, reopen?: () => void): void {
+  const board = getBoard(card.boardId);
+  if (!board) return;
+  if (board.templates.length >= MAX_TEMPLATES_PER_BOARD) {
+    flash(`This board already has ${MAX_TEMPLATES_PER_BOARD} templates, the most it can hold.`, "error");
+    return;
+  }
+  kbAskText(
+    {
+      title: "Save as Template",
+      label: "Template Name",
+      confirmLabel: "Save Template",
+      value: card.title,
+      maxLength: 120,
+      reopen,
+    },
+    (value) => {
+      const name = value.trim();
+      if (!name) {
+        flash("A template needs a name.", "error");
+        return;
+      }
+      board.templates.push({
+        id: newId(),
+        name,
+        title: card.title,
+        description: card.description,
+        priority: card.priority,
+        effort: card.effort,
+        tagIds: [...card.tagIds],
+        subtasks: card.subtasks.map((s) => s.text),
+      });
+      markBoard(board.id);
+      renderAll();
+      flash(`Saved ${name} as a template on this board.`);
+    },
+  );
+}
+
+function renderBoardTemplatesList(): void {
+  const board = getBoard(boardEditId);
+  const list = document.getElementById("kbBoardTemplatesList");
+  if (!board || !list) return;
+  list.replaceChildren();
+
+  if (board.templates.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "placeholder-text";
+    empty.textContent = "No templates yet. Add one above, or right-click a card and choose Save as Template.";
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const template of board.templates) {
+    const row = document.createElement("div");
+    row.className = "kb-template-row";
+
+    const text = document.createElement("div");
+    text.className = "kb-template-row-text";
+    const name = document.createElement("span");
+    name.className = "kb-template-row-name";
+    name.textContent = template.name;
+    text.appendChild(name);
+    if (template.title && template.title !== template.name) {
+      const title = document.createElement("span");
+      title.className = "kb-section-note";
+      title.textContent = template.title;
+      text.appendChild(title);
+    }
+    row.appendChild(text);
+
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "settings-action-btn";
+    edit.textContent = "Edit";
+    edit.addEventListener("click", () => openTemplateEditor(board, template));
+    row.appendChild(edit);
+
+    list.appendChild(row);
+  }
+}
+
+function getTemplateEditModal(): Modal {
+  if (_templateEditModal) return _templateEditModal;
+  const nameInput = document.getElementById("kbTemplateNameInput") as HTMLInputElement;
+
+  _templateEditModal = new Modal(document.getElementById("kbTemplateEditBackdrop")!, {
+    closeOnEsc: true,
+    onOpen: () => setTimeout(() => nameInput.focus(), 50),
+    onClosed: () => {
+      closeTagSearch();
+      templateEdit = null;
+    },
+  });
+
+  // Back and Cancel both return to the list this was opened from, by the
+  // board id the editor was handed.
+  const back = (): void => {
+    const board = getBoard(templateEdit?.boardId ?? null);
+    _templateEditModal!.close({ handoff: true });
+    if (board) openBoardSetup(board, "templates");
+  };
+  document.getElementById("kbTemplateEditBack")!.addEventListener("click", back);
+  document.getElementById("kbTemplateEditCancel")!.addEventListener("click", back);
+  document
+    .getElementById("kbTemplateEditClose")!
+    .addEventListener("click", () => _templateEditModal!.close());
+  document.getElementById("kbTemplateEditSave")!.addEventListener("click", saveTemplateEditor);
+  document.getElementById("kbTemplateEditDelete")!.addEventListener("click", deleteTemplateFromEditor);
+  nameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveTemplateEditor();
+    }
+  });
+  return _templateEditModal;
+}
+
+function fillLevelSelect(select: HTMLSelectElement, choices: LevelChoice[], value: LevelId): void {
+  select.replaceChildren(
+    ...choices.map((c) => {
+      const option = document.createElement("option");
+      option.value = c.id;
+      option.textContent = c.label;
+      return option;
+    }),
+  );
+  // A level this install no longer has reads as unset, the same as on a card.
+  select.value = choices.some((c) => c.id === value) ? value : NO_LEVEL;
+}
+
+function openTemplateEditor(board: Board, template: CardTemplate | null): void {
+  if (!template && board.templates.length >= MAX_TEMPLATES_PER_BOARD) {
+    flash(`This board already has ${MAX_TEMPLATES_PER_BOARD} templates, the most it can hold.`, "error");
+    return;
+  }
+  topOpenKanbanModal()?.close({ handoff: true });
+  const modal = getTemplateEditModal();
+  templateEdit = { boardId: board.id, templateId: template?.id ?? null };
+  templateEditTagIds = new Set(template?.tagIds ?? []);
+
+  document.getElementById("kbTemplateEditTitle")!.textContent = template ? "Edit Template" : "New Template";
+  (document.getElementById("kbTemplateNameInput") as HTMLInputElement).value = template?.name ?? "";
+  (document.getElementById("kbTemplateTitleInput") as HTMLInputElement).value = template?.title ?? "";
+  (document.getElementById("kbTemplateDescInput") as HTMLTextAreaElement).value = template?.description ?? "";
+  (document.getElementById("kbTemplateSubtasksInput") as HTMLTextAreaElement).value =
+    template?.subtasks.join("\n") ?? "";
+  fillLevelSelect(
+    document.getElementById("kbTemplatePrioritySelect") as HTMLSelectElement,
+    priorityChoices(),
+    template?.priority ?? NO_LEVEL,
+  );
+  fillLevelSelect(
+    document.getElementById("kbTemplateEffortSelect") as HTMLSelectElement,
+    effortChoices(),
+    template?.effort ?? NO_LEVEL,
+  );
+  (document.getElementById("kbTemplateEditDelete") as HTMLElement).style.display = template ? "" : "none";
+  renderTemplateTags(board);
+  modal.open();
+}
+
+/** The editor's tag row: the chips chosen, then the same search the card uses. */
+function renderTemplateTags(board: Board): HTMLInputElement {
+  const host = document.getElementById("kbTemplateTags")!;
+  host.replaceChildren();
+
+  for (const category of board.tagCategories) {
+    for (const tag of board.tags) {
+      if (tag.categoryId !== category.id || !templateEditTagIds.has(tag.id)) continue;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "kb-tag-chip-btn";
+      chip.textContent = tag.name;
+      chip.title = `${tag.name}, click to take it off`;
+      paintTagChip(chip, tagColor(tag, board.tagCategories), true);
+      chip.addEventListener("click", () => {
+        templateEditTagIds.delete(tag.id);
+        renderTemplateTags(board);
+      });
+      host.appendChild(chip);
+    }
+  }
+
+  const search = document.createElement("input");
+  search.type = "text";
+  search.className = "kb-tag-search";
+  search.placeholder = "Find a tag";
+  search.spellcheck = false;
+  search.autocomplete = "off";
+  host.appendChild(search);
+  wireTagSearch(search, {
+    board,
+    has: (id) => templateEditTagIds.has(id),
+    toggle: (tag) => {
+      if (templateEditTagIds.has(tag.id)) templateEditTagIds.delete(tag.id);
+      else templateEditTagIds.add(tag.id);
+    },
+    after: () => renderTemplateTags(board),
+    emptyText: "This board has no tags yet.",
+  });
+  return search;
+}
+
+function saveTemplateEditor(): void {
+  const edit = templateEdit;
+  const board = getBoard(edit?.boardId ?? null);
+  if (!edit || !board) return;
+  const name = (document.getElementById("kbTemplateNameInput") as HTMLInputElement).value.trim();
+  if (!name) {
+    flash("A template needs a name.", "error");
+    return;
+  }
+  const fields: Omit<CardTemplate, "id"> = {
+    name: name.slice(0, 120),
+    title: (document.getElementById("kbTemplateTitleInput") as HTMLInputElement).value.trim().slice(0, MAX_TITLE_LEN),
+    description: trimTo((document.getElementById("kbTemplateDescInput") as HTMLTextAreaElement).value, MAX_DESC_LEN),
+    priority: (document.getElementById("kbTemplatePrioritySelect") as HTMLSelectElement).value,
+    effort: (document.getElementById("kbTemplateEffortSelect") as HTMLSelectElement).value,
+    tagIds: board.tags.filter((t) => templateEditTagIds.has(t.id)).map((t) => t.id),
+    subtasks: (document.getElementById("kbTemplateSubtasksInput") as HTMLTextAreaElement).value
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+      .slice(0, MAX_SUBTASKS_PER_CARD)
+      .map((line) => line.slice(0, MAX_TITLE_LEN)),
+  };
+
+  const existing = board.templates.find((t) => t.id === edit.templateId);
+  if (existing) Object.assign(existing, fields);
+  else board.templates.push({ id: newId(), ...fields });
+  markBoard(board.id);
+
+  _templateEditModal!.close({ handoff: true });
+  openBoardSetup(board, "templates");
+  flash(existing ? "Template saved." : `Template ${fields.name} added.`);
+}
+
+function deleteTemplateFromEditor(): void {
+  const board = getBoard(templateEdit?.boardId ?? null);
+  const template = board?.templates.find((t) => t.id === templateEdit?.templateId);
+  if (!board || !template) return;
+  kbConfirm(
+    {
+      title: "Delete Template?",
+      message: `${template.name} is removed from this board. Cards already made from it stay as they are.`,
+      confirmLabel: "Delete Template",
+      reopen: () => openTemplateEditor(board, template),
+    },
+    () => {
+      board.templates = board.templates.filter((t) => t.id !== template.id);
+      markBoard(board.id);
+      openBoardSetup(board, "templates");
+      flash("Template deleted.");
+    },
+  );
 }
 
 /* =============================================================================
@@ -5128,6 +5501,7 @@ function getNewBoardModal(): Modal {
       tagCategories: [],
       tags: [],
       overrides: {},
+      templates: [],
       createdAt: now,
       updatedAt: now,
     };
@@ -5174,7 +5548,7 @@ function openNewBoard(): void {
    that moment because nothing points at it any more.
 ============================================================================= */
 
-type KbBoardSetupTab = "board" | "tags" | "preferences" | "agents";
+type KbBoardSetupTab = "board" | "tags" | "templates" | "preferences" | "agents";
 
 export let boardEditId: string | null = null;
 let _boardSetupTabs: ModalTabs<KbBoardSetupTab> | null = null;
@@ -5187,6 +5561,7 @@ function getBoardSetupTabs(): ModalTabs<KbBoardSetupTab> {
       panes: {
         board: "kbBoardTabBoard",
         tags: "kbBoardTabTags",
+        templates: "kbBoardTabTemplates",
         preferences: "kbBoardTabPreferences",
         agents: "kbBoardTabAgents",
       },
@@ -5197,6 +5572,7 @@ function getBoardSetupTabs(): ModalTabs<KbBoardSetupTab> {
           tagEditBoardId = boardEditId;
           renderBoardTagList();
         }
+        if (tab === "templates") renderBoardTemplatesList();
         if (tab === "preferences") renderBoardPrefs();
         // Reads the config and the log off disk, so it is fetched when the tab
         // is looked at rather than on every open of the modal. Same rule the
@@ -5288,6 +5664,10 @@ export function getBoardSetupModal(): Modal {
   document.getElementById("kbBoardCopyDefaultTagsBtn")!.addEventListener(
     "click",
     withBoard((board) => copyDefaultTagsToBoard(board)),
+  );
+  document.getElementById("kbBoardNewTemplateBtn")!.addEventListener(
+    "click",
+    withBoard((board) => openTemplateEditor(board, null)),
   );
   document.getElementById("kbBoardNewTagCategoryBtn")!.addEventListener(
     "click",
@@ -6514,6 +6894,9 @@ function duplicateBoardAsTemplate(board: Board): void {
     tagCategories: board.tagCategories.map((c) => ({ ...c, id: newId() })),
     tags: [],
     overrides: { ...board.overrides },
+    // Templates are part of a board's shape too. Without their tags, which
+    // the copy does not have: the copy's vocabulary starts with no tags in it.
+    templates: board.templates.map((t) => ({ ...t, id: newId(), tagIds: [], subtasks: [...t.subtasks] })),
     createdAt: now,
     updatedAt: now,
   };
@@ -7529,6 +7912,9 @@ function getTagCatEditModal(): Modal {
           for (const card of cards) {
             card.tagIds = card.tagIds.filter((id) => !ownedIds.has(id));
           }
+          for (const template of tagScopeBoard()?.templates ?? []) {
+            template.tagIds = template.tagIds.filter((id) => !ownedIds.has(id));
+          }
           filterTagIds = new Set([...filterTagIds].filter((id) => !ownedIds.has(id)));
         }
         setScopedTags(scopedTagList().filter((t) => t.categoryId !== category.id));
@@ -7761,6 +8147,9 @@ function getTagEditModal(): Modal {
       () => {
         if (tagEditScope === "board") {
           for (const card of cards) card.tagIds = card.tagIds.filter((id) => id !== tag.id);
+          for (const template of tagScopeBoard()?.templates ?? []) {
+            template.tagIds = template.tagIds.filter((id) => id !== tag.id);
+          }
           filterTagIds.delete(tag.id);
         }
         setScopedTags(scopedTagList().filter((t) => t.id !== tag.id));
@@ -8704,6 +9093,7 @@ async function restoreIndexSnapshot(raw: string): Promise<void> {
     board.tagCategories = live.tagCategories;
     board.tags = live.tags;
     board.overrides = live.overrides;
+    board.templates = live.templates;
   }
   boards = restored;
   // The list has been REPLACED from a snapshot, so it may be written again
@@ -8749,6 +9139,7 @@ async function restoreBoardSnapshot(boardId: string, raw: string): Promise<void>
   board.tagCategories = contents.tagCategories;
   board.tags = contents.tags;
   board.overrides = contents.overrides;
+  board.templates = contents.templates;
   cards = cards.filter((c) => c.boardId !== boardId);
   for (const card of contents.cards) card.boardId = boardId;
   cards.push(...contents.cards);

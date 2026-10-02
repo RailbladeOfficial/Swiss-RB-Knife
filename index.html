@@ -8789,6 +8789,7 @@
         <div class="modal-tabs">
           <button class="modal-tab active" data-kb-board-tab="board">Board</button>
           <button class="modal-tab" data-kb-board-tab="tags">Tags</button>
+          <button class="modal-tab" data-kb-board-tab="templates">Templates</button>
           <button class="modal-tab" data-kb-board-tab="preferences">Overrides</button>
           <button class="modal-tab" data-kb-board-tab="agents">Agents</button>
         </div>
@@ -8879,6 +8880,16 @@
           </div>
           <button id="kbBoardNewTagCategoryBtn" class="setup-new-btn">+ New Tag Category</button>
           <div id="kbBoardTagCategoriesList" class="kb-tagcat-list"></div>
+        </div>
+
+        <!-- TEMPLATES
+             Cards this board makes again and again. Used from a column's
+             menus and the template button at its foot. -->
+        <div id="kbBoardTabTemplates" class="modal-tab-pane" style="display:none;">
+          <p class="subhint kb-tab-lead">Cards this board makes again and again. Each column offers them from the
+            button beside Add card, and from its right-click menu.</p>
+          <button id="kbBoardNewTemplateBtn" class="setup-new-btn">+ New Template</button>
+          <div id="kbBoardTemplatesList" class="kb-template-list"></div>
         </div>
 
         <!-- PREFERENCES -->
@@ -9863,6 +9874,69 @@
       </div>
       <div class="modal-body setup-body">
         <div id="kbArchiveList" class="setup-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       KANBAN: TEMPLATE ADD / EDIT
+       Opened from Board Setup > Templates, so it has a Back arrow to there.
+  ====================================================================== -->
+  <div id="kbTemplateEditBackdrop" class="modal-backdrop" style="display: none;">
+    <div id="kbTemplateEditModal" class="modal kb-template-edit-modal">
+      <div class="modal-header">
+        <button id="kbTemplateEditBack" class="nav-back-btn modal-header-left" title="Back to Board Setup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+            stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+        <span id="kbTemplateEditTitle">New Template</span>
+        <button id="kbTemplateEditClose" class="modal-close-btn modal-header-right" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body setup-body">
+        <div class="setup-form">
+          <div class="setup-field">
+            <label for="kbTemplateNameInput">Template Name</label>
+            <input type="text" id="kbTemplateNameInput" spellcheck="false" autocomplete="off"
+              placeholder="What the pickers call it" />
+          </div>
+          <div class="setup-field">
+            <label for="kbTemplateTitleInput">Card Title</label>
+            <input type="text" id="kbTemplateTitleInput" spellcheck="true" autocomplete="off"
+              placeholder="Leave empty to use the template name" />
+          </div>
+          <div class="setup-field">
+            <label for="kbTemplateDescInput">Description</label>
+            <textarea id="kbTemplateDescInput" class="kb-template-textarea" rows="4" spellcheck="true"></textarea>
+          </div>
+          <div class="setup-field">
+            <label for="kbTemplateSubtasksInput">Checklist, One Item per Line</label>
+            <textarea id="kbTemplateSubtasksInput" class="kb-template-textarea" rows="4" spellcheck="true"></textarea>
+          </div>
+          <div class="settings-row">
+            <span>Priority</span>
+            <select id="kbTemplatePrioritySelect" class="settings-select"></select>
+          </div>
+          <div class="settings-row">
+            <span>Effort</span>
+            <select id="kbTemplateEffortSelect" class="settings-select"></select>
+          </div>
+          <div class="setup-field">
+            <label>Tags</label>
+            <div id="kbTemplateTags" class="kb-template-tags"></div>
+          </div>
+          <div class="setup-actions">
+            <button id="kbTemplateEditSave">Save</button>
+            <button id="kbTemplateEditCancel" class="modal-cancel-btn">Cancel</button>
+            <button id="kbTemplateEditDelete" class="danger-btn" style="display:none;">Delete</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

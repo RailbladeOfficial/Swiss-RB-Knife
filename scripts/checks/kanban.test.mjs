@@ -2742,3 +2742,29 @@ test("Add Several Cards makes one card per line, in order, or none at all", () =
   assert.match(quick, /openBulkAdd\(/, "Add Several Cards is reachable only from a menu");
   assert.match(kbSlice("export function topOpenKanbanModal(", "\n}"), /_bulkAddModal,/, "a confirm opened over Add Several Cards stacks on it");
 });
+
+test("a board's templates travel everywhere its tags do", () => {
+  /* Templates live in the board's own file beside its tags. Every place that
+     copies a board's contents in or out copies tags, and one that forgot
+     templates would lose them silently: a save that drops them, or a snapshot
+     restore that brings the cards back and leaves the templates behind. */
+  const src = read("src/tool/kanban.ts");
+  const tagCopies = (src.match(/board\.tags = (contents|live)\.tags;/g) ?? []).length;
+  const templateCopies = (src.match(/board\.templates = (contents|live)\.templates;/g) ?? []).length;
+  assert.ok(tagCopies >= 3, "the places a board's contents are copied have moved; recount them here");
+  assert.equal(templateCopies, tagCopies, "a path that copies a board's tags leaves its templates behind");
+
+  assert.match(kbSlice("function buildContents(", "\n}"), /templates: board\.templates/, "templates are never saved");
+  assert.match(kbSlice("function normalizeContents(", "\n}"), /templates: Array\.isArray\(raw\.templates\)/, "templates are never loaded");
+
+  // A tag deleted from the board comes off its templates too, at load and
+  // at the moment it is deleted.
+  assert.match(kbSlice("function reconcile(", "\n}"), /template\.tagIds = template\.tagIds\.filter/, "a template can name a tag that no longer exists");
+  assert.equal((src.match(/for \(const template of tagScopeBoard\(\)\?\.templates \?\? \[\]\)/g) ?? []).length, 2, "deleting a tag or a category leaves it on templates");
+
+  // The editor is handed its board, and never reads Board Setup's, which is
+  // cleared as Board Setup steps aside for it.
+  const save = kbSlice("function saveTemplateEditor(", "\n}");
+  assert.doesNotMatch(save, /boardEditId/, "the template editor reads a board id its parent clears");
+  assert.match(kbSlice("export function topOpenKanbanModal(", "\n}"), /_templateEditModal,/, "a confirm opened over the template editor stacks on it");
+});
