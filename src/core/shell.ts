@@ -61,8 +61,6 @@ import {
   onBudgetToolExit,
   getDueBudgetReminder,
   markBudgetReviewed,
-  quickAddExpense,
-  quickAddIncome,
 } from "../tool/budget";
 import { initGameStats, onGameStatsToolEntry, onGameStatsIconClicked } from "../tool/game-stats";
 import { initTTSRepeater, quickSetMessage } from "../tool/tts-repeater";
@@ -1853,8 +1851,6 @@ const GLOBAL_MENU_ACTIONS: Record<string, () => void> = {
   about: () => document.getElementById("aboutBtn")!.click(),
   settings: () => settingsModal.open(),
   view: cycleViewMode,
-  "budget-income": quickAddIncome,
-  "budget-expense": quickAddExpense,
   "tt-add": quickAddActivity,
   "tt-start": quickStartActivity,
   "tt-end": () => void quickEndActivity(),

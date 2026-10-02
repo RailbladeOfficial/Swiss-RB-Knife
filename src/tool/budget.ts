@@ -25,7 +25,6 @@
    Rust commands used: save_budget_data, load_budget_data
 ============================================================================= */
 
-import { openQuickForm, type QuickField } from "../core/quick-form";
 import { rankNames, usualPartner, type PairUse } from "../core/pair-rank";
 import { attachSuggest, suggestFromDatalist } from "../core/suggest";
 import { invoke } from "@tauri-apps/api/core";
@@ -5448,7 +5447,7 @@ function incomeSourceUses(): PairUse[] {
 }
 
 /** The ranked choices for each of the three fields, given what its partner
- *  holds. Exported in spirit to the quick actions, which ask the same. */
+ *  holds. */
 function rankedCategories(source: string): string[] {
   return rankNames(getActiveCategories().map((c) => c.name), categoryUses(), source, today());
 }
@@ -5506,8 +5505,8 @@ function applyExpenseFieldOrder(): void {
   second.tabIndex = 3;
 }
 
-/** The one way an income entry is made, from the tool's form or a quick
- *  action. False when it was refused, which it has already said. */
+/** The one way an income entry is made. False when it was refused, which it
+ *  has already said. */
 function commitIncome(fields: {
   date: string;
   source: string;
@@ -5608,116 +5607,6 @@ function addExpenseEntry(): void {
   // Back to whichever field comes first, for the next one in a run.
   (appSettings.sourceFirst ? expenseSourceInput : expenseCategoryInput).focus();
   flash("Expense entry added", "success");
-}
-
-/* -----------------------------------------------------------------------------
-   QUICK ACTIONS (the app-wide right-click rows)
-   -----------------------------------------------------------------------------
-   Add Income and Add Expense from any screen, through the same commit the
-   tool's own form uses. Refused while the budget is locked: its records are
-   not in memory then, and the tool's screen has not been built to redraw.
------------------------------------------------------------------------------ */
-
-/** Why a quick add cannot happen right now, or null when it can. */
-function quickAddRefusal(): string | null {
-  if (loadError) return "Budget could not read its file when the app started, so nothing is added to it.";
-  if (encryptionEnabled && !(sessionUnlocked && sessionPassword)) {
-    return "Budget is locked. Open Budget and unlock it to add entries.";
-  }
-  return null;
-}
-
-export function quickAddIncome(): void {
-  const refusal = quickAddRefusal();
-  if (refusal) {
-    flash(refusal, "error");
-    return;
-  }
-  openQuickForm({
-    title: "Add Income",
-    submitLabel: "Add Income",
-    fields: () => [
-      { kind: "date", key: "date", label: "Date", value: today() },
-      {
-        kind: "text",
-        key: "source",
-        label: "Source",
-        suggestions: () => rankedIncomeSources(),
-      },
-      { kind: "number", key: "expected", label: "Expected", step: "0.01" },
-      { kind: "number", key: "actual", label: "Actual (empty is the same as Expected)", step: "0.01" },
-      { kind: "text", key: "notes", label: "Notes" },
-    ],
-    submit: (v) => {
-      // Checked again: the budget can have been locked while this was open.
-      const late = quickAddRefusal();
-      if (late) {
-        flash(late, "error");
-        return false;
-      }
-      const ok = commitIncome({
-        date: String(v.date),
-        source: String(v.source),
-        expected: String(v.expected),
-        actual: String(v.actual),
-        notes: String(v.notes),
-      });
-      if (ok) flash("Income entry added", "success");
-      return ok;
-    },
-  });
-}
-
-export function quickAddExpense(): void {
-  const refusal = quickAddRefusal();
-  if (refusal) {
-    flash(refusal, "error");
-    return;
-  }
-  openQuickForm({
-    title: "Add Expense",
-    submitLabel: "Add Expense",
-    fields: () => {
-      // Same order and ranking as the tool's own form.
-      const pair: QuickField[] = [
-        {
-          kind: "text",
-          key: "category",
-          label: "Category",
-          suggestions: (v) => rankedCategories(String(v.description ?? "")),
-        },
-        {
-          kind: "text",
-          key: "description",
-          label: "Source",
-          suggestions: (v) => rankedExpenseSources(String(v.category ?? "")),
-        },
-      ];
-      if (appSettings.sourceFirst) pair.reverse();
-      return [
-        { kind: "date", key: "date", label: "Date", value: today() },
-        ...pair,
-        { kind: "number", key: "amount", label: "Amount", step: "0.01" },
-        { kind: "text", key: "notes", label: "Notes" },
-      ];
-    },
-    submit: (v) => {
-      const late = quickAddRefusal();
-      if (late) {
-        flash(late, "error");
-        return false;
-      }
-      const ok = commitExpense({
-        date: String(v.date),
-        category: String(v.category),
-        description: String(v.description),
-        amount: String(v.amount),
-        notes: String(v.notes),
-      });
-      if (ok) flash("Expense entry added", "success");
-      return ok;
-    },
-  });
 }
 
 /** Submits the Enter key inside any field of a container as a click on the given button. */
@@ -6796,7 +6685,7 @@ function confirmSetupDelete(): void {
   const { kind, id } = pendingSetupDelete;
 
   // Checked again at the moment it happens, not only when the button was
-  // drawn: a quick action can have added an entry while this was open.
+  // drawn, which is the cheap half of not deleting history.
   const list: { id: string; name: string }[] =
     kind === "source" ? data.incomeSources
     : kind === "category" ? data.categories

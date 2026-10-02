@@ -51,8 +51,6 @@ export const GLOBAL_MENU_DEFS: GlobalMenuDef[] = [
   { id: "view", label: "Toggle View (F11)", defaultShown: true },
   // Quick actions: a tool's most common entry, from any screen. Hidden until
   // switched on, so an install that never asks for them sees no change.
-  { id: "budget-income", label: "Add Income…", tool: "tracking/budget", defaultShown: false },
-  { id: "budget-expense", label: "Add Expense…", tool: "tracking/budget", defaultShown: false },
   { id: "tt-add", label: "Add Activity…", tool: "tracking/time-tracker", defaultShown: false },
   { id: "tt-start", label: "Start Activity…", tool: "tracking/time-tracker", defaultShown: false },
   { id: "tt-end", label: "End Activity", tool: "tracking/time-tracker", defaultShown: false, whenNote: "Shows while an activity is running" },
