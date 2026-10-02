@@ -3917,7 +3917,10 @@ function openActivityEdit(item: Activity): void {
   const retireBtn = document.getElementById("ttActivityEditRetire") as HTMLButtonElement;
   const deleteBtn = document.getElementById("ttActivityEditDelete") as HTMLButtonElement;
   retireBtn.textContent = item.status === "active" ? "Retire" : "Reactivate";
-  deleteBtn.style.display = item.status === "retired" ? "" : "none";
+  // Retired AND on no entry, the gate Game Stats and Budget use: history is
+  // never deleted to tidy a list.
+  deleteBtn.style.display =
+    item.status === "retired" && entryCountFor("activity", item.name) === 0 ? "" : "none";
   getActivityEditModal().open();
 }
 
@@ -4044,7 +4047,8 @@ function openProjectEdit(item: Project): void {
   const retireBtn = document.getElementById("ttProjectEditRetire") as HTMLButtonElement;
   const deleteBtn = document.getElementById("ttProjectEditDelete") as HTMLButtonElement;
   retireBtn.textContent = item.status === "active" ? "Retire" : "Reactivate";
-  deleteBtn.style.display = item.status === "retired" ? "" : "none";
+  deleteBtn.style.display =
+    item.status === "retired" && entryCountFor("project", item.name) === 0 ? "" : "none";
   getProjectEditModal().open();
 }
 
@@ -4069,24 +4073,23 @@ function getTTSetupDeleteModal(): Modal {
     document.getElementById("ttSetupDeleteConfirmBtn")!.addEventListener("click", () => {
       if (!pendingSetupDelete) return;
       const { kind, id, name } = pendingSetupDelete;
-      // Entries store the name, not an id, so orphaned entries would keep a
-      // name that no longer exists in the list. Reassign them to "Unknown"
-      // (the delete confirm already warned how many are affected). This is
-      // why Retire exists: it preserves the name on history without deletion.
-      let changed = 0;
-      if (kind === "activity") {
-        activities = activities.filter((a) => a.id !== id);
-        entries.forEach((e) => {
-          if (e.activity.toLowerCase() === name.toLowerCase()) { e.activity = "Unknown"; changed++; }
-        });
-      } else {
-        projects = projects.filter((p) => p.id !== id);
-        entries.forEach((e) => {
-          if (e.project.toLowerCase() === name.toLowerCase()) { e.project = "Unknown"; changed++; }
-        });
+      /* HISTORY IS NEVER REWRITTEN TO TIDY A LIST. Delete is only offered for
+         a retired item no entry names, and this checks again at the moment it
+         happens: a quick action can have logged one while this was open. It
+         used to rename every entry carrying the name to "Unknown", which
+         erased what those hours were spent on. Retire is what keeps a name on
+         its history while taking it out of the pickers. */
+      const uses = entryCountFor(kind, name);
+      if (uses > 0) {
+        pendingSetupDelete = null;
+        ttSetupDeleteModal!.close();
+        openTTSetupOnTab(kind === "activity" ? "activities" : "projects");
+        flash(`Not deleted: ${uses} ${uses === 1 ? "entry names" : "entries name"} it. It stays retired.`, "error");
+        return;
       }
+      if (kind === "activity") activities = activities.filter((a) => a.id !== id);
+      else projects = projects.filter((p) => p.id !== id);
       pendingSetupDelete = null;
-      if (changed > 0) { saveToDisk(); renderCurrentView(); }
       saveSettings();
       if (kind === "activity") refreshActivityDatalist(); else refreshProjectDatalist();
       ttSetupDeleteModal!.close();
@@ -4106,12 +4109,10 @@ function getTTSetupDeleteModal(): Modal {
 
 function openTTSetupDelete(kind: TTDeleteKind, id: string, name: string): void {
   pendingSetupDelete = { kind, id, name };
-  const impactCount = entryCountFor(kind, name);
-  const impactNote = impactCount > 0
-    ? ` ${impactCount} logged ${impactCount === 1 ? "entry" : "entries"} will be reassigned to "Unknown".`
-    : "";
+  // Only reachable for an item no entry names, so there is nothing to warn
+  // about beyond the delete itself.
   document.getElementById("ttSetupDeleteMessage")!.textContent =
-    `Permanently delete "${name}"?${impactNote} This can't be undone.`;
+    `Permanently delete "${name}"? This can't be undone.`;
   getTTSetupDeleteModal().open();
 }
 

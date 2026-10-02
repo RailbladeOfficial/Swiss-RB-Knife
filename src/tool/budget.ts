@@ -5879,7 +5879,7 @@ function openSourceEdit(item: SimpleEntity): void {
   const retireBtn = document.getElementById("budgetSourceEditRetire") as HTMLButtonElement;
   const deleteBtn = document.getElementById("budgetSourceEditDelete") as HTMLButtonElement;
   retireBtn.textContent = item.status === "active" ? "Retire" : "Reactivate";
-  deleteBtn.style.display = item.status === "retired" ? "" : "none";
+  deleteBtn.style.display = canDeleteSetupItem("source", item) ? "" : "none";
   getSourceEditModal().open();
 }
 
@@ -6079,7 +6079,7 @@ function openCategoryEdit(item: SimpleEntity): void {
   const retireBtn = document.getElementById("budgetCategoryEditRetire") as HTMLButtonElement;
   const deleteBtn = document.getElementById("budgetCategoryEditDelete") as HTMLButtonElement;
   retireBtn.textContent = item.status === "active" ? "Retire" : "Reactivate";
-  deleteBtn.style.display = item.status === "retired" ? "" : "none";
+  deleteBtn.style.display = canDeleteSetupItem("category", item) ? "" : "none";
   getCategoryEditModal().open();
 }
 
@@ -6279,7 +6279,7 @@ function openExpSourceEdit(item: SimpleEntity): void {
   const retireBtn = document.getElementById("budgetExpSourceEditRetire") as HTMLButtonElement;
   const deleteBtn = document.getElementById("budgetExpSourceEditDelete") as HTMLButtonElement;
   retireBtn.textContent = item.status === "active" ? "Retire" : "Reactivate";
-  deleteBtn.style.display = item.status === "retired" ? "" : "none";
+  deleteBtn.style.display = canDeleteSetupItem("expenseSource", item) ? "" : "none";
   getExpSourceEditModal().open();
 }
 
@@ -6411,7 +6411,7 @@ function openBillEditor(bill: RecurringBill | null): void {
     billRetireBtn.style.display = "";
     billRetireBtn.textContent =
       bill.status === "active" ? "Retire" : "Reactivate";
-    billDeleteBtn.style.display = bill.status === "retired" ? "" : "none";
+    billDeleteBtn.style.display = canDeleteSetupItem("bill", bill) ? "" : "none";
     billSaveBtn.textContent = "Save";
   } else {
     billRetireBtn.style.display = "none";
@@ -6482,7 +6482,7 @@ function toggleBillEditStatus(): void {
   bill.status = bill.status === "active" ? "retired" : "active";
   billRetireBtn.textContent =
     bill.status === "active" ? "Retire" : "Reactivate";
-  billDeleteBtn.style.display = bill.status === "retired" ? "" : "none";
+  billDeleteBtn.style.display = canDeleteSetupItem("bill", bill) ? "" : "none";
 
   queueSave();
   renderBills();
@@ -6587,6 +6587,35 @@ function startNewBill(): void {
 
 type SetupDeleteKind = "category" | "source" | "expenseSource" | "bill";
 
+/** How many records name a Setup item: entries for a source, category or
+ *  description, payments for a bill. */
+function setupItemUseCount(kind: SetupDeleteKind, id: string, name: string): number {
+  switch (kind) {
+    case "source":
+      return data.incomeEntries.filter((e) => e.sourceId === id).length;
+    case "category":
+      return data.fluctuatingExpenses.filter((e) => e.categoryId === id).length;
+    case "expenseSource":
+      return data.fluctuatingExpenses.filter((e) => e.description.toLowerCase() === name.toLowerCase()).length;
+    case "bill":
+      return data.billInstances.filter((i) => i.billId === id).length;
+  }
+}
+
+/**
+ * HISTORY IS NEVER DELETED TO TIDY A LIST. Delete is offered only for an item
+ * that is retired AND that nothing has ever been recorded against, the same
+ * gate Game Stats puts on a profile. Anything with history is retired and
+ * stays retired: out of the pickers and the due list, still in Setup, and
+ * still behind every total it was ever part of.
+ *
+ * It used to need only "retired", and a retired bill's delete took its whole
+ * payment history with it.
+ */
+function canDeleteSetupItem(kind: SetupDeleteKind, item: { id: string; name: string; status: Status }): boolean {
+  return item.status === "retired" && setupItemUseCount(kind, item.id, item.name) === 0;
+}
+
 let pendingSetupDelete: { kind: SetupDeleteKind; id: string } | null = null;
 let setupDeleteModal: Modal | null = null;
 let setupDeleteCancelReturn: (() => void) | null = null;
@@ -6633,26 +6662,10 @@ function openSetupDelete(
   setupDeleteCancelReturn = cancelReturn;
   setupDeleteConfirmReturn = confirmReturn;
 
-  const messageEl = document.getElementById("budgetSetupDeleteMessage")!;
-  if (kind === "bill") {
-    messageEl.textContent =
-      `Permanently delete "${name}"? Its payment history will be removed too, ` +
-      `and past totals that included it will change. This can't be undone.`;
-  } else {
-    // Count how many ledger entries reference this item
-    let impactCount = 0;
-    if (kind === "source") {
-      impactCount = data.incomeEntries.filter((e) => e.sourceId === id).length;
-    } else if (kind === "category") {
-      impactCount = data.fluctuatingExpenses.filter((e) => e.categoryId === id).length;
-    } else if (kind === "expenseSource") {
-      impactCount = data.fluctuatingExpenses.filter((e) => e.description === name).length;
-    }
-    const impactNote = impactCount > 0
-      ? ` It is referenced by ${impactCount} ledger ${impactCount === 1 ? "item" : "items"}.`
-      : "";
-    messageEl.textContent = `Permanently delete "${name}"?${impactNote} This can't be undone.`;
-  }
+  // Only reachable for an item nothing is recorded against (see
+  // canDeleteSetupItem), so there is no history to warn about.
+  document.getElementById("budgetSetupDeleteMessage")!.textContent =
+    `Permanently delete "${name}"? This can't be undone.`;
 
   getSetupDeleteModal().open();
 }
@@ -6660,6 +6673,21 @@ function openSetupDelete(
 function confirmSetupDelete(): void {
   if (!pendingSetupDelete) return;
   const { kind, id } = pendingSetupDelete;
+
+  // Checked again at the moment it happens, not only when the button was
+  // drawn: a quick action can have added an entry while this was open.
+  const list: { id: string; name: string }[] =
+    kind === "source" ? data.incomeSources
+    : kind === "category" ? data.categories
+    : kind === "expenseSource" ? data.expenseSources
+    : data.recurringBills;
+  const item = list.find((x) => x.id === id);
+  const uses = item ? setupItemUseCount(kind, id, item.name) : 0;
+  if (uses > 0) {
+    flash(`Not deleted: ${uses} ${uses === 1 ? "record names" : "records name"} it. It stays retired.`, "error");
+    setupDeleteModal?.close();
+    return;
+  }
 
   switch (kind) {
     case "category":
@@ -6676,9 +6704,7 @@ function confirmSetupDelete(): void {
       break;
     case "bill":
       data.recurringBills = data.recurringBills.filter((b) => b.id !== id);
-      data.billInstances = data.billInstances.filter(
-        (inst) => inst.billId !== id,
-      );
+      // No payments to remove: a bill with any is never offered for delete.
       renderBillsList();
       renderBills();
       break;

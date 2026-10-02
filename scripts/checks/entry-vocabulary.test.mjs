@@ -102,6 +102,29 @@ test("Budget: every source, category and description on an entry is in Setup", (
   }
 });
 
+test("Setup's Delete is offered only for a retired item nothing is recorded against", () => {
+  /* History is never deleted, or rewritten, to tidy a list. Each tool's
+     Delete button is gated on retired AND unused, and each tool's confirm
+     checks again at the moment it runs. Before this, Budget took a retired
+     bill's whole payment history with it, and Time Tracker renamed every
+     entry under a deleted activity to "Unknown". */
+  const budget = body("src/tool/budget.ts", "function canDeleteSetupItem(");
+  assert.match(budget, /item\.status === "retired" && setupItemUseCount\(/, "Budget offers Delete for an item with history");
+  assert.match(body("src/tool/budget.ts", "function setupItemUseCount("), /billInstances\.filter\(\(i\) => i\.billId === id\)/, "a bill's payments do not count as its history");
+  const budgetSrc = read("src/tool/budget.ts");
+  assert.doesNotMatch(budgetSrc, /deleteBtn\.style\.display = item\.status === "retired"/, "a Budget Delete button is gated on retired alone");
+  assert.doesNotMatch(budgetSrc, /billDeleteBtn\.style\.display = bill\.status === "retired"/, "the bill Delete button is gated on retired alone");
+  assert.doesNotMatch(budgetSrc, /billInstances\.filter\(\s*\(inst\) => inst\.billId !== id/, "deleting a bill removes its payment history");
+  assert.match(slice("src/tool/budget.ts", "function confirmSetupDelete(", "switch (kind)"), /if \(uses > 0\)/, "Budget's delete does not check again when it runs");
+
+  const tt = read("src/tool/time-tracker.ts");
+  assert.equal((tt.match(/item\.status === "retired" && entryCountFor\(/g) ?? []).length, 2, "Time Tracker offers Delete for an activity or project with history");
+  assert.doesNotMatch(tt, /e\.(activity|project) = "Unknown"/, "deleting renames entries to Unknown");
+  assert.match(slice("src/tool/time-tracker.ts", "function getTTSetupDeleteModal(", "\n}"), /if \(uses > 0\)/, "Time Tracker's delete does not check again when it runs");
+
+  assert.match(body("src/tool/game-stats.ts", "function canDeleteProfile("), /status === "retired" && gameCountFor\(/, "Game Stats offers Delete for a player with games");
+});
+
 test("Game Stats: every player in a game is a profile, and every roster a table", () => {
   const file = "src/tool/game-stats.ts";
   const profiles = [{ id: "p1", name: "Sam", status: "retired" }];
