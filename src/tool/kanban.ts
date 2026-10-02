@@ -6696,7 +6696,7 @@ export function openSetupOnTab(tab?: KbSetupTab): void {
    held in `tagEditScope` rather than duplicated into two sets of near-identical
    modals:
 
-     "global"  the DEFAULTS, in Setup > Tags. Templates. Nothing wears these.
+     "global"  the DEFAULTS, in Setup > Global Tags. Templates. Nothing wears these.
      "board"   one board's own tags, in Board Setup > Tags. What cards wear.
 
    A board starts with no tags at all and is filled by copying from the
