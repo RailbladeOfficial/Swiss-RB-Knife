@@ -50,6 +50,10 @@ import { attachMenu } from "../menu/menu";
 interface BackupConfig {
   sources: string[];
   destinations: string[];
+  /** Folders inside a source that every copy leaves out (robocopy /XD). Each
+   *  must sit inside one of the sources; the backend refuses a run where one
+   *  does not, rather than copying a folder someone believes is skipped. */
+  exclusions: string[];
   copySpeed: number; // bytes/sec
   /** True once the user checks "Never show this warning again" on the
    *  entry disclaimer, suppresses the disclaimer face on future entries. */
@@ -197,6 +201,7 @@ interface BackupPreset {
   name: string;
   sources: string[];
   destinations: string[];
+  exclusions: string[];
 }
 
 /* =============================================================================
@@ -212,6 +217,7 @@ const DEFAULT_COPY_SPEED = 30 * 1024 * 1024; // 30 MB/s
 let config: BackupConfig = {
   sources: [],
   destinations: [],
+  exclusions: [],
   copySpeed: DEFAULT_COPY_SPEED,
   skipDisclaimer: false,
   showDetails: true, // on by default; users opt into fast mode
@@ -333,6 +339,12 @@ let destList: HTMLElement;
 let addDestBtn: HTMLButtonElement;
 let browseDestBtn: HTMLButtonElement;
 let destInput: HTMLInputElement;
+
+let excludeList: HTMLElement;
+let addExcludeBtn: HTMLButtonElement;
+let browseExcludeBtn: HTMLButtonElement;
+let excludeInput: HTMLInputElement;
+let clearExcludeBtn: HTMLButtonElement;
 
 let totalSizeEl: HTMLElement;
 let totalFilesEl: HTMLElement;
@@ -458,6 +470,10 @@ async function loadConfig(): Promise<void> {
       : DEFAULT_COPY_SPEED;
     config.sources        = sources;
     config.destinations   = destinations;
+    // Missing in a file written before exclusions existed, which reads as none.
+    config.exclusions     = Array.isArray(parsed?.exclusions)
+      ? parsed.exclusions.filter((s: unknown) => typeof s === "string")
+      : [];
     config.copySpeed      = copySpeed;
     config.skipDisclaimer = parsed?.skipDisclaimer === true;
     // Default ON when the key is missing (older configs) or malformed, only
@@ -548,6 +564,7 @@ async function refreshAbBackups(): Promise<void> {
         await loadConfig();
         renderSourceList();
         renderDestList();
+        renderExcludeList();
       }
       await refreshAbBackups();
     },
@@ -570,6 +587,10 @@ async function loadPresets(): Promise<void> {
       name:         p.name,
       sources:      p.sources.filter((s: unknown) => typeof s === "string"),
       destinations: p.destinations.filter((s: unknown) => typeof s === "string"),
+      // A preset saved before exclusions existed has none.
+      exclusions:   Array.isArray(p.exclusions)
+        ? p.exclusions.filter((s: unknown) => typeof s === "string")
+        : [],
     }));
   }
 
@@ -717,7 +738,7 @@ function setMultilineContent(el: HTMLElement, lines: string[]): void {
 /** Identity of the path sets, if this hasn't changed, neither has the scan's
  *  input, so a re-trigger (e.g. a copy-speed save) costs nothing. */
 function estimateFingerprint(): string {
-  return JSON.stringify([config.sources, config.destinations]);
+  return JSON.stringify([config.sources, config.destinations, config.exclusions]);
 }
 
 /**
@@ -786,6 +807,7 @@ async function runEstimate(): Promise<void> {
     const result = await invoke<BackupEstimate>("estimate_backup", {
       sources: config.sources,
       destinations: config.destinations,
+      exclusions: config.exclusions,
     });
     if (seq !== _estimateSeq) return; // superseded by a newer scan
     estimate = result;
@@ -946,8 +968,8 @@ async function refreshFreeSpace(): Promise<void> {
    BROWSE HELPER
 ============================================================================= */
 
-async function pickFolder(): Promise<string | null> {
-  const selected = await open({ directory: true, multiple: false });
+async function pickFolder(defaultPath?: string): Promise<string | null> {
+  const selected = await open({ directory: true, multiple: false, defaultPath });
   if (!selected || Array.isArray(selected)) return null;
   return selected;
 }
@@ -958,6 +980,10 @@ async function pickFolder(): Promise<string | null> {
 
 function renderSourceList(): void {
   sourceList.innerHTML = "";
+  // An exclusion's "not inside a source" mark depends on this list, so every
+  // change to the sources redraws them too. One hook here rather than one at
+  // each of the half-dozen places the sources change.
+  if (excludeList) renderExcludeList();
 
   if (config.sources.length === 0) {
     const empty = document.createElement("div");
@@ -1136,6 +1162,118 @@ function renderDestList(): void {
 
     destList.appendChild(row);
   });
+}
+
+/** Whether `path` sits strictly inside one of `sources`, compared the way the
+ *  backend compares: case-insensitive, either slash, no trailing separator.
+ *  The backend is the authority and refuses the run either way; this is what
+ *  lets the list say so before anyone presses Run. */
+function insideASource(path: string, sources: string[]): boolean {
+  const norm = (p: string): string => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  const p = norm(path);
+  return sources.some((s) => p.startsWith(`${norm(s)}\\`));
+}
+
+function renderExcludeList(): void {
+  excludeList.innerHTML = "";
+
+  if (config.exclusions.length === 0) {
+    const empty = document.createElement("div");
+    empty.className   = "ab-list-empty";
+    empty.textContent = "No excluded folders. Everything in the sources is copied.";
+    excludeList.appendChild(empty);
+    return;
+  }
+
+  config.exclusions.forEach((path, i) => {
+    const row = document.createElement("div");
+    row.className = "ab-list-row";
+
+    const label = document.createElement("span");
+    label.className   = "ab-list-path";
+    label.textContent = path;
+    row.appendChild(label);
+
+    if (!insideASource(path, config.sources)) {
+      row.classList.add("ab-list-row-warn");
+      const badge = document.createElement("span");
+      badge.className   = "ab-list-warn-badge";
+      badge.textContent = "Not inside a source";
+      row.appendChild(badge);
+    }
+
+    const browseBtn = document.createElement("button");
+    browseBtn.className   = "ab-list-browse modal-cancel-btn";
+    browseBtn.title       = "Browse to replace this path";
+    browseBtn.textContent = "…";
+    browseBtn.addEventListener("click", async () => {
+      if (backupRunning) return;
+      const picked = await pickFolder(path);
+      if (!picked) return;
+      if (!checkExclusion(picked, config.exclusions.filter((_, j) => j !== i))) return;
+      config.exclusions[i] = picked;
+      renderExcludeList();
+      saveConfig();
+      flash("Excluded folder updated", "success");
+    });
+    row.appendChild(browseBtn);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.className = "ab-list-remove danger-btn";
+    removeBtn.title     = "Remove";
+    removeBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+    removeBtn.addEventListener("click", () => {
+      if (backupRunning) return;
+      config.exclusions.splice(i, 1);
+      renderExcludeList();
+      saveConfig();
+      flash("Excluded folder removed", "success");
+    });
+    row.appendChild(removeBtn);
+
+    attachMenu(row, () => [
+      {
+        label: "Browse to Replace…",
+        disabled: backupRunning,
+        onClick: () => browseBtn.click(),
+      },
+      { label: "Copy Path", onClick: () => void copyPath(path) },
+      {
+        label: "Remove Exclusion",
+        danger: true,
+        disabled: backupRunning,
+        onClick: () => removeBtn.click(),
+      },
+    ]);
+
+    excludeList.appendChild(row);
+  });
+}
+
+/** The two things an exclusion is refused for when it is added: already being
+ *  in the list, and not being inside any source. Toasts the reason and says
+ *  false; `others` is the list it is joining, without itself. */
+function checkExclusion(path: string, others: string[], sources: string[] = config.sources): boolean {
+  if (others.some((p) => p.toLowerCase() === path.toLowerCase())) {
+    flash("That folder is already excluded", "error");
+    return false;
+  }
+  if (!insideASource(path, sources)) {
+    flash("That folder is not inside any source folder, so excluding it would leave nothing out.", "error", 8000);
+    return false;
+  }
+  return true;
+}
+
+function addExclusion(raw: string): void {
+  const path = raw.trim();
+  if (!path) { flash("Enter a folder path first", "error"); return; }
+  if (!checkExclusion(path, config.exclusions)) return;
+  config.exclusions.push(path);
+  excludeInput.value = "";
+  renderExcludeList();
+  saveConfig();
+  flash("Excluded folder added", "success");
 }
 
 /** Copies one path to the clipboard, with the same success/failure toast the
@@ -1354,14 +1492,18 @@ function setBackupRunning(running: boolean): void {
   browseSourceBtn.disabled = running;
   addDestBtn.disabled      = running;
   browseDestBtn.disabled   = running;
+  addExcludeBtn.disabled   = running;
+  browseExcludeBtn.disabled = running;
   sourceInput.disabled     = running;
   destInput.disabled       = running;
+  excludeInput.disabled    = running;
   speedInput.disabled      = running;
   // Lock presets and clear buttons
   presetsBtn.disabled      = running;
   clearBtn.disabled        = running;
   clearSourceBtn.disabled  = running;
   clearDestBtn.disabled    = running;
+  clearExcludeBtn.disabled = running;
   // Mode can't change mid-run (it's captured at launch). renderDetailsToggle
   // handles both the input's disabled state and the wrapper's locked styling.
   renderDetailsToggle();
@@ -1369,6 +1511,7 @@ function setBackupRunning(running: boolean): void {
   // The class `ab-list-locked` sets pointer-events:none on child buttons.
   sourceList.classList.toggle("ab-list-locked", running);
   destList.classList.toggle("ab-list-locked", running);
+  excludeList.classList.toggle("ab-list-locked", running);
 
   // Suppress / restore tooltip text on the add/browse input-row buttons so
   // they don't show hover hints while locked.
@@ -1379,6 +1522,9 @@ function setBackupRunning(running: boolean): void {
     { el: browseDestBtn,   title: "Browse for folder" },
     { el: addDestBtn,      title: "Add destination folder" },
     { el: clearDestBtn,    title: "Clear all destination folders" },
+    { el: browseExcludeBtn, title: "Browse for folder" },
+    { el: addExcludeBtn,   title: "Add excluded folder" },
+    { el: clearExcludeBtn, title: "Clear all excluded folders" },
   ];
   for (const { el, title } of inputRowBtns) {
     el.title = running ? "" : title;
@@ -1404,6 +1550,7 @@ function setBackupRunning(running: boolean): void {
   };
   suppressInList(sourceList);
   suppressInList(destList);
+  suppressInList(excludeList);
 }
 
 /* =============================================================================
@@ -1847,6 +1994,7 @@ async function startBackup(): Promise<void> {
     await invoke("validate_backup_config", {
       sources: config.sources,
       destinations: config.destinations,
+      exclusions: config.exclusions,
     });
   } catch (e) {
     flash(String(e), "error", 8000);
@@ -1999,6 +2147,7 @@ async function launchBackup(): Promise<void> {
     await invoke("run_backup", {
       sources:      config.sources,
       destinations: config.destinations,
+      exclusions:   config.exclusions,
       showDetails:  config.showDetails,
     });
   } catch (e) {
@@ -2458,6 +2607,7 @@ function initPresetsModal(): void {
       name:         generateUniquePresetName("BlankPreset"),
       sources:      [],
       destinations: [],
+      exclusions:   [],
     };
     presets.push(preset);
     savePresets();
@@ -2483,6 +2633,7 @@ function initPresetsModal(): void {
       name:         generateUniquePresetName("FromCurrent"),
       sources:      [...config.sources],
       destinations: [...config.destinations],
+      exclusions:   [...config.exclusions],
     };
     presets.push(preset);
     savePresets();
@@ -2569,6 +2720,21 @@ function initPresetsModal(): void {
     if (picked) { addPathToPreset("destinations", picked); }
   });
 
+  // Exclusion add
+  const excInput  = document.getElementById("ab-preset-exc-input")  as HTMLInputElement;
+  document.getElementById("ab-preset-exc-add")!.addEventListener("click", () => {
+    addPathToPreset("exclusions", excInput.value);
+    excInput.value = "";
+  });
+  excInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { addPathToPreset("exclusions", excInput.value); excInput.value = ""; }
+  });
+  document.getElementById("ab-preset-exc-browse")!.addEventListener("click", async () => {
+    const preset = presets.find(p => p.id === activePresetId);
+    const picked = await pickFolder(preset?.sources[0]);
+    if (picked) { addPathToPreset("exclusions", picked); }
+  });
+
   // Load into main
   document.getElementById("ab-preset-load-btn")!.addEventListener("click", () => {
     const preset = presets.find(p => p.id === activePresetId);
@@ -2580,6 +2746,7 @@ function initPresetsModal(): void {
 
     config.sources      = [...preset.sources];
     config.destinations = [...preset.destinations];
+    config.exclusions   = [...preset.exclusions];
     saveConfig();
 
     renderSourceList();
@@ -2707,10 +2874,19 @@ function renderPresetEditor(): void {
   nameInput.classList.remove("input-error");
   renderPresetPathList("sources", preset);
   renderPresetPathList("destinations", preset);
+  renderPresetPathList("exclusions", preset);
 }
 
-function renderPresetPathList(which: "sources" | "destinations", preset: BackupPreset): void {
-  const listId = which === "sources" ? "ab-preset-src-list" : "ab-preset-dst-list";
+type PresetPathList = "sources" | "destinations" | "exclusions";
+
+const PRESET_LIST_IDS: Record<PresetPathList, string> = {
+  sources: "ab-preset-src-list",
+  destinations: "ab-preset-dst-list",
+  exclusions: "ab-preset-exc-list",
+};
+
+function renderPresetPathList(which: PresetPathList, preset: BackupPreset): void {
+  const listId = PRESET_LIST_IDS[which];
   const list   = document.getElementById(listId)!;
   list.innerHTML = "";
 
@@ -2719,7 +2895,7 @@ function renderPresetPathList(which: "sources" | "destinations", preset: BackupP
   if (paths.length === 0) {
     const empty = document.createElement("div");
     empty.className   = "ab-presets-path-empty";
-    empty.textContent = `No ${which} added.`;
+    empty.textContent = which === "exclusions" ? "No excluded folders." : `No ${which} added.`;
     list.appendChild(empty);
     return;
   }
@@ -2750,11 +2926,13 @@ function renderPresetPathList(which: "sources" | "destinations", preset: BackupP
   });
 }
 
-function addPathToPreset(which: "sources" | "destinations", raw: string): void {
+function addPathToPreset(which: PresetPathList, raw: string): void {
   const preset = presets.find(p => p.id === activePresetId);
   if (!preset) return;
   const path = raw.trim();
   if (!path) { flash("Enter a folder path first", "error"); return; }
+  // Held to the same rule as the main list, against this preset's sources.
+  if (which === "exclusions" && !checkExclusion(path, preset.exclusions, preset.sources)) return;
   if (preset[which].includes(path)) { flash("That path is already in this preset", "error"); return; }
   preset[which].push(path);
   savePresets();
@@ -2819,6 +2997,11 @@ export async function initAutoBackup(): Promise<void> {
   clearBtn             = document.getElementById("ab-clear-btn") as HTMLButtonElement;
   clearSourceBtn       = document.getElementById("ab-clear-source-btn") as HTMLButtonElement;
   clearDestBtn         = document.getElementById("ab-clear-dest-btn") as HTMLButtonElement;
+  excludeList          = document.getElementById("ab-exclude-list")!;
+  addExcludeBtn        = document.getElementById("ab-add-exclude-btn") as HTMLButtonElement;
+  browseExcludeBtn     = document.getElementById("ab-browse-exclude-btn") as HTMLButtonElement;
+  excludeInput         = document.getElementById("ab-exclude-input") as HTMLInputElement;
+  clearExcludeBtn      = document.getElementById("ab-clear-exclude-btn") as HTMLButtonElement;
   presetsBtn           = document.getElementById("ab-presets-btn") as HTMLButtonElement;
 
   await loadConfig();
@@ -2857,6 +3040,19 @@ export async function initAutoBackup(): Promise<void> {
     const picked = await pickFolder();
     if (picked) addDest(picked);
   });
+
+  addExcludeBtn.addEventListener("click", () => addExclusion(excludeInput.value));
+  excludeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addExclusion(excludeInput.value); });
+  browseExcludeBtn.addEventListener("click", async () => {
+    // Opens in the first source, since that is where an exclusion has to be.
+    const picked = await pickFolder(config.sources[0]);
+    if (picked) addExclusion(picked);
+  });
+  bindInfoTooltips(
+    document.getElementById("ab-face-tool")!,
+    "#ab-exclude-info-btn[data-tooltip]",
+    "ab-info-tooltip",
+  );
 
   speedInput.addEventListener("change", () => {
     const mbps = parseFloat(speedInput.value) || 30;
@@ -2911,6 +3107,14 @@ export async function initAutoBackup(): Promise<void> {
     refreshEstTime();
     refreshEstSize();
     flash("Source folders cleared", "success");
+  });
+
+  clearExcludeBtn.addEventListener("click", () => {
+    if (backupRunning) return;
+    config.exclusions = [];
+    saveConfig();
+    renderExcludeList();
+    flash("Excluded folders cleared", "success");
   });
 
   clearDestBtn.addEventListener("click", () => {

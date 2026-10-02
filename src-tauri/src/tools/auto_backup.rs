@@ -394,7 +394,30 @@ fn paths_overlap(a: &str, b: &str) -> bool {
 
 /// Validates a run's source/destination sets. Returns a human-readable error
 /// describing the first unsafe pairing found, or Ok(()) if the run is safe.
-fn validate_backup_paths(sources: &[String], destinations: &[String]) -> Result<(), String> {
+fn validate_backup_paths(
+    sources: &[String],
+    destinations: &[String],
+    exclusions: &[String],
+) -> Result<(), String> {
+    // An exclusion has to be a folder INSIDE a source. One that is not leaves
+    // nothing out, and saying nothing about it would let someone believe a
+    // folder is being skipped when it is being copied in full. Equal to a
+    // source is refused too: that is removing the source, which is what the
+    // Source list is for.
+    for ex in exclusions {
+        let ex_norm = normalize_path(ex);
+        let inside = sources
+            .iter()
+            .any(|src| ex_norm.starts_with(&format!("{}\\", normalize_path(src))));
+        if !inside {
+            return Err(format!(
+                "Exclusion error: '{}' is not inside any source folder, so it would leave \
+                 nothing out. Remove it, or add the folder it belongs to as a source.",
+                ex
+            ));
+        }
+    }
+
     // Leaf-name collisions between sources.
     let mut seen_leaves: std::collections::HashMap<String, &String> = std::collections::HashMap::new();
     for src in sources {
@@ -822,8 +845,36 @@ fn partial_dest_of(source_file: &str, source_root: &str, dest_root: &str) -> Opt
 /// confirmation modal, instead of letting the user click Proceed into an
 /// immediate error. Pure string checks; effectively instant.
 #[tauri::command]
-pub fn validate_backup_config(sources: Vec<String>, destinations: Vec<String>) -> Result<(), String> {
-    validate_backup_paths(&sources, &destinations)
+pub fn validate_backup_config(
+    sources: Vec<String>,
+    destinations: Vec<String>,
+    exclusions: Vec<String>,
+) -> Result<(), String> {
+    validate_backup_paths(&sources, &destinations, &exclusions)
+}
+
+/// The /XD switch for one source: every exclusion that sits inside it, as a
+/// full path. Full paths rather than folder names, because "/XD target" would
+/// leave out EVERY folder called target in the tree, not the one that was
+/// picked. Empty when nothing in this source is excluded, since a bare /XD
+/// with no paths after it is a robocopy usage error.
+///
+/// Robocopy also leaves an excluded folder alone on the DESTINATION side: /MIR
+/// does not delete a copy of it made before it was excluded. That is the safe
+/// direction for a backup to err in.
+fn exclude_dir_args(source: &str, exclusions: &[String]) -> Vec<String> {
+    let src_norm = normalize_path(source);
+    let inside: Vec<String> = exclusions
+        .iter()
+        .filter(|ex| normalize_path(ex).starts_with(&format!("{}\\", src_norm)))
+        .map(|ex| ex.replace('/', "\\").trim_end_matches('\\').to_string())
+        .collect();
+    if inside.is_empty() {
+        return Vec::new();
+    }
+    let mut args = vec!["/XD".to_string()];
+    args.extend(inside);
+    args
 }
 
 /* =============================================================================
@@ -835,6 +886,9 @@ pub fn run_backup(
     app: AppHandle,
     sources: Vec<String>,
     destinations: Vec<String>,
+    // Folders inside the sources to leave out. Checked by the same validation
+    // gate as the paths themselves, before anything spawns.
+    exclusions: Vec<String>,
     // When false ("fast" mode), robocopy's output is drained without live
     // per-line parsing, so robocopy never blocks waiting on us. The price is
     // no live "current file" text and a bar/stats that update per-folder
@@ -844,7 +898,7 @@ pub fn run_backup(
 ) -> Result<(), String> {
     // Refuse unsafe source/destination combinations BEFORE any thread spawns
     // or any robocopy runs, /MIR deletes, so this must be a hard gate.
-    validate_backup_paths(&sources, &destinations)?;
+    validate_backup_paths(&sources, &destinations, &exclusions)?;
 
     // Refuse to start if a run is already in flight. swap() makes the
     // check-and-claim a single atomic step, so two simultaneous invokes can't
@@ -862,7 +916,7 @@ pub fn run_backup(
     // This keeps the Tauri IPC thread pool free for the duration of the backup,
     // preventing the UI from going unresponsive ("Not Responding") on large runs.
     std::thread::spawn(move || {
-        run_backup_thread(app, sources, destinations, show_details);
+        run_backup_thread(app, sources, destinations, exclusions, show_details);
         // run_backup_thread returns on every completion path (success, failure,
         // cancel), so clearing the flags here covers all of them. The cancel
         // flag MUST be cleared once it has served its purpose, preflight_pair
@@ -881,6 +935,7 @@ fn run_backup_thread(
     app: AppHandle,
     sources: Vec<String>,
     destinations: Vec<String>,
+    exclusions: Vec<String>,
     show_details: bool,
 ) {
     let run_start    = std::time::Instant::now();
@@ -950,7 +1005,7 @@ fn run_backup_thread(
                 source: source.clone(),
             });
 
-            match preflight_pair(source, &dest_path, &|| {
+            match preflight_pair(source, &dest_path, &exclusions, &|| {
                 CANCEL_REQUESTED.load(Ordering::SeqCst)
             }) {
                 PreflightOutcome::Ok { bytes, files, dirs: _, extras } => {
@@ -1023,7 +1078,7 @@ fn run_backup_thread(
             break;
         }
         let result = run_destination(
-            &app, dest_index, dest_total, destination, &sources,
+            &app, dest_index, dest_total, destination, &sources, &exclusions,
             source_total, folders_total, &timestamp, show_details,
             &live_bytes_g, &live_files_g, &live_dirs_g, &folders_done_g,
         );
@@ -1157,6 +1212,7 @@ fn run_destination(
     dest_total: usize,
     destination: &str,
     sources: &[String],
+    exclusions: &[String],
     source_total: usize,
     folders_total: usize,
     timestamp: &str,
@@ -1295,6 +1351,9 @@ fn run_destination(
                 "/R:1",
                 "/W:1",
             ])
+            // Last, because /XD takes every argument after it as a path to
+            // leave out, up to the next switch.
+            .args(exclude_dir_args(source, exclusions))
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
@@ -1887,6 +1946,7 @@ enum PreflightOutcome {
 fn preflight_pair(
     source: &str,
     dest_path: &str,
+    exclusions: &[String],
     should_abort: &dyn Fn() -> bool,
 ) -> PreflightOutcome {
     use std::io::{BufRead, BufReader};
@@ -1913,6 +1973,9 @@ fn preflight_pair(
             // truth for dirs here; there's no summary fallback to catch a
             // suppressed count the way the real run's total_dirs can.
         ])
+        // The same exclusions as the real run, or the plan would count a
+        // folder the copy then skips.
+        .args(exclude_dir_args(source, exclusions))
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
@@ -2047,8 +2110,11 @@ pub const ESTIMATE_SUPERSEDED: &str = "__ESTIMATE_SUPERSEDED__";
 pub async fn estimate_backup(
     sources: Vec<String>,
     destinations: Vec<String>,
+    exclusions: Vec<String>,
 ) -> Result<BackupEstimate, String> {
-    tauri::async_runtime::spawn_blocking(move || estimate_backup_blocking(sources, destinations))
+    tauri::async_runtime::spawn_blocking(move || {
+        estimate_backup_blocking(sources, destinations, exclusions)
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -2056,6 +2122,7 @@ pub async fn estimate_backup(
 fn estimate_backup_blocking(
     sources: Vec<String>,
     destinations: Vec<String>,
+    exclusions: Vec<String>,
 ) -> Result<BackupEstimate, String> {
     // Never scan while a backup is running. The two would contend for disk,
     // and the estimate would be describing a moving target anyway. (The
@@ -2064,7 +2131,7 @@ fn estimate_backup_blocking(
         return Err("A backup is currently running.".to_string());
     }
 
-    validate_backup_paths(&sources, &destinations)?;
+    validate_backup_paths(&sources, &destinations, &exclusions)?;
 
     // Claim a fresh generation. This alone aborts any estimate already in
     // flight. Remember it; the moment anything bumps past it (a newer
@@ -2098,7 +2165,7 @@ fn estimate_backup_blocking(
             if superseded() {
                 return Err(ESTIMATE_SUPERSEDED.to_string());
             }
-            match preflight_pair(source, &dest_path, &superseded) {
+            match preflight_pair(source, &dest_path, &exclusions, &superseded) {
                 PreflightOutcome::Ok { bytes, files, dirs, extras } => {
                     per.bytes  += bytes;
                     per.files  += files;
@@ -2317,3 +2384,39 @@ fn parse_bytes_column(line: &str) -> u64 {
     // values: [Total, Copied, Skipped, Mismatch, Failed, Extras]
     values.get(1).copied().unwrap_or(0)
 }
+
+#[cfg(test)]
+mod exclusion_tests {
+    use super::*;
+
+    fn s(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn an_exclusion_must_sit_inside_a_source() {
+        let sources = s(&[r"D:\Projects\App"]);
+        let dests = s(&[r"E:\Backup"]);
+        assert!(validate_backup_paths(&sources, &dests, &s(&[r"D:\Projects\App\src-tauri\target"])).is_ok());
+        // Case and slash direction do not matter on Windows.
+        assert!(validate_backup_paths(&sources, &dests, &s(&["d:/projects/app/target/"])).is_ok());
+        // Outside every source, a sibling sharing a prefix, and the source itself.
+        for bad in [r"D:\Other\target", r"D:\Projects\Apple\target", r"D:\Projects\App"] {
+            let err = validate_backup_paths(&sources, &dests, &s(&[bad])).unwrap_err();
+            assert!(err.starts_with("Exclusion error"), "{bad}: {err}");
+        }
+    }
+
+    #[test]
+    fn xd_names_only_the_exclusions_inside_that_source() {
+        let exclusions = s(&[r"D:\A\target\", "D:/A/node_modules", r"D:\B\cache"]);
+        assert_eq!(
+            exclude_dir_args(r"D:\A", &exclusions),
+            s(&["/XD", r"D:\A\target", r"D:\A\node_modules"])
+        );
+        assert_eq!(exclude_dir_args(r"D:\B", &exclusions), s(&["/XD", r"D:\B\cache"]));
+        // No bare /XD: robocopy reads that as a usage error.
+        assert!(exclude_dir_args(r"D:\C", &exclusions).is_empty());
+    }
+}
+

@@ -1210,3 +1210,25 @@ test("splitting the old shared backups folder cannot lose a snapshot", () => {
     );
   }
 });
+
+test("Auto-Backup hands its exclusions to every pass that walks the sources", () => {
+  /* Three commands walk the sources: the estimate, the validation before the
+     confirm, and the run. One that is not handed the exclusions fails quietly:
+     an estimate that counts a folder the run skips, or a run that copies a
+     folder the screen says is excluded. The preflight inside the run counts
+     too, or the progress bar's plan includes what the copy leaves out. */
+  const ts = read("src/tool/auto-backup.ts");
+  for (const cmd of ["estimate_backup", "validate_backup_config", "run_backup"]) {
+    const at = ts.indexOf(`invoke<BackupEstimate>("${cmd}"`) !== -1 ? ts.indexOf(`invoke<BackupEstimate>("${cmd}"`) : ts.indexOf(`invoke("${cmd}"`);
+    assert.notEqual(at, -1, `${cmd} is never called`);
+    assert.match(ts.slice(at, ts.indexOf("});", at)), /exclusions:\s+config\.exclusions/, `${cmd} is not given the exclusions`);
+  }
+
+  const rs = read("src-tauri/src/tools/auto_backup.rs");
+  const robocopyCalls = [...rs.matchAll(/Command::new\(crate::system32_exe\("robocopy\.exe"\)\)/g)];
+  assert.equal(robocopyCalls.length, 2, "a robocopy call was added or removed; it needs the exclusions too");
+  for (const m of robocopyCalls) {
+    const call = rs.slice(m.index, rs.indexOf(".spawn()", m.index));
+    assert.match(call, /\.args\(exclude_dir_args\(source, exclusions\)\)/, "a robocopy pass leaves the exclusions out");
+  }
+});

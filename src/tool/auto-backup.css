@@ -1053,3 +1053,26 @@
   opacity: 0.4;
   flex-shrink: 0;
 }
+
+/* =============================================================================
+   EXCLUDED FOLDERS
+============================================================================= */
+
+/* An exclusion that no longer sits inside any source (its source was removed
+   or renamed). The run refuses it, so the row says so before Run is pressed. */
+.ab-list-row-warn {
+  border-color: var(--color-danger);
+}
+
+.ab-list-warn-badge {
+  font-size: 0.7rem;
+  color: var(--color-danger);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* The preset editor's Excluded Folders list spans both columns, under
+   Sources and Destinations, the same place it sits on the main screen. */
+.ab-presets-col-wide {
+  grid-column: 1 / -1;
+}

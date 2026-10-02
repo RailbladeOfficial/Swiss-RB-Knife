@@ -2095,6 +2095,27 @@
 
           </div><!-- /ab-config-grid -->
 
+          <!-- Exclusions: folders inside a source that are left out of every
+               copy. Under the grid rather than a third column, because they
+               belong to the sources, not beside the destinations. -->
+          <div class="panel panel-accent-input">
+            <div class="ab-panel-header">
+              <span class="ab-panel-title">Excluded Folders
+                <button type="button" class="info-trigger-btn ab-info-btn" id="ab-exclude-info-btn"
+                  data-tooltip="Folders inside a source folder that are not copied. Each one has to be inside one of the source folders. A copy already in a destination from before it was excluded is left where it is.">&#8505;</button>
+              </span>
+              <button id="ab-clear-exclude-btn" class="ab-clear-btn modal-cancel-btn"
+                title="Clear all excluded folders">Clear</button>
+            </div>
+            <div class="ab-input-row">
+              <input id="ab-exclude-input" type="text" placeholder="A folder inside a source, e.g. D:\Project\target"
+                autocomplete="off" spellcheck="false" />
+              <button id="ab-browse-exclude-btn" class="modal-cancel-btn" title="Browse for folder">…</button>
+              <button id="ab-add-exclude-btn">Add</button>
+            </div>
+            <div id="ab-exclude-list" class="ab-list"></div>
+          </div>
+
           <!-- ── SUMMARY ── -->
           <div class="panel panel-accent-totals">
             <div class="ab-panel-header">
@@ -6663,6 +6684,19 @@
                   <button id="ab-preset-dst-add">Add</button>
                 </div>
                 <div id="ab-preset-dst-list" class="ab-presets-path-list"></div>
+              </div>
+
+              <div class="ab-presets-col ab-presets-col-wide">
+                <div class="ab-presets-col-header">
+                  <span class="ab-presets-col-title">Excluded Folders</span>
+                </div>
+                <div class="ab-presets-add-row">
+                  <input id="ab-preset-exc-input" type="text" placeholder="A folder inside a source" autocomplete="off"
+                    spellcheck="false" />
+                  <button id="ab-preset-exc-browse" class="modal-cancel-btn" title="Browse">…</button>
+                  <button id="ab-preset-exc-add">Add</button>
+                </div>
+                <div id="ab-preset-exc-list" class="ab-presets-path-list"></div>
               </div>
 
             </div><!-- /ab-presets-cols -->
