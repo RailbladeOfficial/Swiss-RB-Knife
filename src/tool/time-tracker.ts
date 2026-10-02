@@ -22,7 +22,9 @@
      load_settings (the app-level preferences this tool formats against)
 ============================================================================= */
 
-import { openQuickForm } from "../core/quick-form";
+import { attachSuggest, suggestFromDatalist } from "../core/suggest";
+import { rankNames, usualPartner, type PairUse } from "../core/pair-rank";
+import { openQuickForm, type QuickField } from "../core/quick-form";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -105,6 +107,11 @@ type TTSettings = {
   // A doot as an End Time already typed into the form comes up. See the END
   // TIME WARNING section.
   endWarning: EndWarningSettings;
+  // Fill an empty Project from the Activity typed, or the other way round,
+  // with the pairing used most. On by default. See PAIRING SUGGESTIONS.
+  autoFillPair: boolean;
+  // Puts Activity before Project in the entry form.
+  activityFirst: boolean;
 };
 
 type EndWarningSettings = {
@@ -149,6 +156,8 @@ let settings: TTSettings = {
   },
   lastCsvImportAt: "",
   breakInUseMinutes: false,
+  autoFillPair: true,
+  activityFirst: false,
   pausedTasks: [],
   endWarning: {
     enabled: false,
@@ -623,6 +632,12 @@ function applyTTSettings(): void {
   document.getElementById("breakInMinutesLabel")!.textContent =
     settings.breakInUseMinutes ? "On" : "Off";
 
+  (document.getElementById("ttAutoFillToggle") as HTMLInputElement).checked = settings.autoFillPair;
+  document.getElementById("ttAutoFillLabel")!.textContent = settings.autoFillPair ? "On" : "Off";
+  (document.getElementById("ttActivityFirstToggle") as HTMLInputElement).checked = settings.activityFirst;
+  document.getElementById("ttActivityFirstLabel")!.textContent = settings.activityFirst ? "On" : "Off";
+  applyTTFieldOrder();
+
   (document.getElementById("ttEndWarnToggle") as HTMLInputElement).checked =
     settings.endWarning.enabled;
   document.getElementById("ttEndWarnLabel")!.textContent =
@@ -666,6 +681,8 @@ async function writeSettingsNow(): Promise<void> {
     projects: projects,
     lastCsvImportAt: settings.lastCsvImportAt,
     breakInUseMinutes: settings.breakInUseMinutes,
+    autoFillPair: settings.autoFillPair,
+    activityFirst: settings.activityFirst,
     pausedTasks: settings.pausedTasks,
     endWarning: settings.endWarning,
   };
@@ -721,6 +738,9 @@ async function loadSettings(): Promise<void> {
       if (typeof own.breakInUseMinutes === "boolean") {
         settings.breakInUseMinutes = own.breakInUseMinutes;
       }
+      // Absent in a file from before these existed: on, and Project first.
+      settings.autoFillPair = own.autoFillPair !== false;
+      settings.activityFirst = own.activityFirst === true;
       if (Array.isArray(own.pausedTasks)) {
         settings.pausedTasks = own.pausedTasks.filter(isValidPausedTask);
       }
@@ -2831,6 +2851,74 @@ export async function addTimeTrackerEntry(input: {
 }
 
 /* -----------------------------------------------------------------------------
+   PAIRING SUGGESTIONS
+   -----------------------------------------------------------------------------
+   An entry names an Activity and, often, a Project, and most activities are
+   done for the same project most of the time. The lists under those fields
+   lead with what you have used together, read off your own entries (see
+   core/pair-rank.ts for the scoring), and an empty one is filled in with the
+   usual pairing when you leave the other. Only active names are offered.
+
+   A filled-in field is selected when you tab into it, so typing over the
+   guess replaces it in one go.
+----------------------------------------------------------------------------- */
+
+function activityUses(): PairUse[] {
+  return entries.map((e) => ({ name: e.activity, partner: e.project, date: e.date }));
+}
+
+function projectUses(): PairUse[] {
+  return entries.map((e) => ({ name: e.project, partner: e.activity, date: e.date }));
+}
+
+function rankedActivities(project: string): string[] {
+  return rankNames(activityNames(), activityUses(), project, today());
+}
+
+function rankedProjects(activity: string): string[] {
+  return rankNames(projectNames(), projectUses(), activity, today());
+}
+
+function wireTTPairSuggestions(projectInput: HTMLInputElement, activityInput: HTMLInputElement): void {
+  attachSuggest(activityInput, () => rankedActivities(projectInput.value));
+  attachSuggest(projectInput, () => rankedProjects(activityInput.value));
+
+  const fill = (from: HTMLInputElement, target: HTMLInputElement, names: string[], uses: PairUse[]): void => {
+    if (!settings.autoFillPair || target.value.trim()) return;
+    const guess = usualPartner(names, uses, from.value, today());
+    if (!guess) return;
+    target.value = guess;
+    target.dataset.autofilled = "1";
+    // The same event typing sends, so the draft and the preview keep up.
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  activityInput.addEventListener("change", () => fill(activityInput, projectInput, projectNames(), projectUses()));
+  projectInput.addEventListener("change", () => fill(projectInput, activityInput, activityNames(), activityUses()));
+  for (const input of [projectInput, activityInput]) {
+    input.addEventListener("focus", () => {
+      if (input.dataset.autofilled) input.select();
+    });
+    input.addEventListener("input", (e) => {
+      if ((e as InputEvent).inputType !== undefined) delete input.dataset.autofilled;
+    });
+  }
+}
+
+/** Puts Activity before Project in the form, or back, per Setup. Tab follows
+ *  the order on screen, so the tab stops are swapped with them. */
+function applyTTFieldOrder(): void {
+  const project = document.querySelector<HTMLElement>(".tt-field-project");
+  const activity = document.querySelector<HTMLElement>(".tt-field-activity");
+  const projectInput = document.getElementById("project") as HTMLInputElement | null;
+  const activityInput = document.getElementById("activity") as HTMLInputElement | null;
+  if (!project || !activity || !projectInput || !activityInput || project.parentElement !== activity.parentElement) return;
+  const [first, second] = settings.activityFirst ? [activity, project] : [project, activity];
+  first.parentElement!.insertBefore(first, second);
+  (settings.activityFirst ? activityInput : projectInput).tabIndex = 1;
+  (settings.activityFirst ? projectInput : activityInput).tabIndex = 2;
+}
+
+/* -----------------------------------------------------------------------------
    QUICK ACTIONS (the app-wide right-click rows)
    -----------------------------------------------------------------------------
    Add Activity logs a finished stretch of time; Start Activity and End
@@ -2861,13 +2949,22 @@ function projectNames(): string[] {
   return projects.filter((p) => p.status === "active").map((p) => p.name);
 }
 
+/** Activity and Project for a quick action, in the form's order and ranked
+ *  the same way. */
+function quickPairFields(): QuickField[] {
+  const pair: QuickField[] = [
+    { kind: "text", key: "project", label: "Project", suggestions: (v) => rankedProjects(String(v.activity ?? "")) },
+    { kind: "text", key: "activity", label: "Activity", suggestions: (v) => rankedActivities(String(v.project ?? "")) },
+  ];
+  return settings.activityFirst ? pair.reverse() : pair;
+}
+
 export function quickAddActivity(): void {
   openQuickForm({
     title: "Add Activity",
     submitLabel: "Add Activity",
     fields: () => [
-      { kind: "text", key: "activity", label: "Activity", suggestions: activityNames() },
-      { kind: "text", key: "project", label: "Project", suggestions: projectNames() },
+      ...quickPairFields(),
       { kind: "date", key: "date", label: "Date", value: today() },
       { kind: "time", key: "start", label: "Start" },
       { kind: "time", key: "end", label: "End" },
@@ -2917,11 +3014,7 @@ export function quickStartActivity(): void {
   openQuickForm({
     title: "Start Activity",
     submitLabel: "Start",
-    fields: () => [
-      { kind: "text", key: "activity", label: "Activity", suggestions: activityNames() },
-      { kind: "text", key: "project", label: "Project", suggestions: projectNames() },
-      { kind: "textarea", key: "notes", label: "Notes" },
-    ],
+    fields: () => [...quickPairFields(), { kind: "textarea", key: "notes", label: "Notes" }],
     submit: (v) => {
       const activity = String(v.activity).trim();
       if (!activity) {
@@ -4369,7 +4462,7 @@ function renderBreakInRows(): void {
     const activity = document.createElement("input");
     activity.type = "text";
     activity.placeholder = "What interrupted you?";
-    activity.setAttribute("list", "ttActivityList");
+    suggestFromDatalist(activity, "ttActivityList");
     activity.autocomplete = "off";
     activity.value = draft.activity;
     activity.addEventListener("input", () => {
@@ -4381,7 +4474,7 @@ function renderBreakInRows(): void {
     const project = document.createElement("input");
     project.type = "text";
     project.placeholder = "Optional";
-    project.setAttribute("list", "ttProjectList");
+    suggestFromDatalist(project, "ttProjectList");
     project.autocomplete = "off";
     project.value = draft.project;
     project.addEventListener("input", () => {
@@ -5245,6 +5338,7 @@ export function initTimeTracker(): void {
   const endInput        = document.getElementById("endTime") as HTMLInputElement;
   const projectInput    = document.getElementById("project") as HTMLInputElement;
   const activityInput   = document.getElementById("activity") as HTMLInputElement;
+  wireTTPairSuggestions(projectInput, activityInput);
   const notesInput      = document.getElementById("notesInput") as HTMLTextAreaElement;
   const datePicker      = document.getElementById("startDatePicker") as HTMLInputElement;
   const endDatePicker   = document.getElementById("endDatePicker") as HTMLInputElement;
@@ -5645,6 +5739,19 @@ export function initTimeTracker(): void {
     document.getElementById("roundNowLabel")!.textContent =
       settings.roundNowToMinute ? "On" : "Off";
     saveSettings();
+  });
+
+  document.getElementById("ttAutoFillToggle")!.addEventListener("change", (e) => {
+    settings.autoFillPair = (e.target as HTMLInputElement).checked;
+    document.getElementById("ttAutoFillLabel")!.textContent = settings.autoFillPair ? "On" : "Off";
+    saveSettings();
+  });
+
+  document.getElementById("ttActivityFirstToggle")!.addEventListener("change", (e) => {
+    settings.activityFirst = (e.target as HTMLInputElement).checked;
+    document.getElementById("ttActivityFirstLabel")!.textContent = settings.activityFirst ? "On" : "Off";
+    saveSettings();
+    applyTTFieldOrder();
   });
 
   document.getElementById("breakInMinutesToggle")!.addEventListener("change", (e) => {

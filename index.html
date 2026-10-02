@@ -741,7 +741,7 @@
                 <div id="budgetIncomeFields" class="inputs budget-entry-fields">
                   <input type="date" id="budgetIncomeDate" autocomplete="off" tabindex="1" />
                   <input id="budgetIncomeSource" class="budget-field-grow" placeholder="Source" autocomplete="off"
-                    list="budgetSourceList" tabindex="2" />
+                    tabindex="2" />
                   <input type="number" id="budgetIncomeExpected" class="budget-field-amount" placeholder="Expected"
                     step="0.01" autocomplete="off" tabindex="3" />
                   <input type="number" id="budgetIncomeActual" class="budget-field-amount" placeholder="Actual"
@@ -754,9 +754,9 @@
                 <div id="budgetExpenseFields" class="inputs budget-entry-fields" style="display:none;">
                   <input type="date" id="budgetExpenseDate" autocomplete="off" tabindex="1" />
                   <input id="budgetExpenseCategory" class="budget-field-grow" placeholder="Category" autocomplete="off"
-                    list="budgetCategoryList" tabindex="2" />
+                    tabindex="2" />
                   <input id="budgetExpenseSource" class="budget-field-grow" placeholder="Source"
-                    autocomplete="off" list="budgetExpenseSourceList" tabindex="3" />
+                    autocomplete="off" tabindex="3" />
                   <input type="number" id="budgetExpenseAmount" class="budget-field-amount" placeholder="Amount"
                     step="0.01" autocomplete="off" tabindex="4" />
                   <input id="budgetExpenseNotes" class="budget-field-grow" placeholder="Notes" autocomplete="off"
@@ -993,11 +993,11 @@
             <div class="tt-form-row">
               <div class="tt-field tt-field-project">
                 <label class="tt-field-label" for="project">Project</label>
-                <input id="project" placeholder="Optional" autocomplete="off" list="ttProjectList" tabindex="1" />
+                <input id="project" placeholder="Optional" autocomplete="off" tabindex="1" />
               </div>
               <div class="tt-field tt-field-activity">
                 <label class="tt-field-label" for="activity">Activity</label>
-                <input id="activity" placeholder="What are you working on?" autocomplete="off" list="ttActivityList" tabindex="2" />
+                <input id="activity" placeholder="What are you working on?" autocomplete="off" tabindex="2" />
               </div>
             </div>
 
@@ -4785,6 +4785,31 @@
             </div>
 
             <div class="settings-row">
+              <span class="kb-label-with-info">Fill In the Usual Project or Activity:
+                <button type="button" class="info-trigger-btn kb-info-btn"
+                  data-tooltip="Leave Activity with one you have logged before and Project fills in with the one you usually do it for, or the other way round. Only an empty field is filled.">&#8505;</button>
+              </span>
+              <div class="toggle-with-label">
+                <span id="ttAutoFillLabel">On</span>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="ttAutoFillToggle" checked />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <span>Show Activity Before Project:</span>
+              <div class="toggle-with-label">
+                <span id="ttActivityFirstLabel">Off</span>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="ttActivityFirstToggle" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="settings-row">
               <span title="Off: break-ins ask when the interruption ended. On: they ask how many minutes it took.">Break-In Length in Minutes:</span>
               <div class="toggle-with-label">
                 <span id="breakInMinutesLabel">Off</span>
@@ -5923,6 +5948,29 @@
                 <span id="budgetQuickDeleteLabel">Off</span>
                 <label class="toggle-switch">
                   <input type="checkbox" id="budgetQuickDeleteToggle" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="kb-label-with-info">Fill In the Usual Category or Source
+                <button type="button" class="info-trigger-btn kb-info-btn"
+                  data-tooltip="Leave Source with a store you have used before and Category fills in with the one you usually file it under, or the other way round. Only an empty field is filled.">&#8505;</button>
+              </span>
+              <div class="toggle-with-label">
+                <span id="budgetAutoFillLabel">On</span>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="budgetAutoFillToggle" checked />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span>Show Source Before Category</span>
+              <div class="toggle-with-label">
+                <span id="budgetSourceFirstLabel">Off</span>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="budgetSourceFirstToggle" />
                   <span class="toggle-slider"></span>
                 </label>
               </div>

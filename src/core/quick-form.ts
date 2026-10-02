@@ -11,11 +11,13 @@
    closes. `submit` answers whether the modal may close, so a refusal leaves
    what was typed in place; the tool says why with its own toast.
 
-   NEARLY A LEAF: it imports only the modal primitive, so a tool can import it
+   NEARLY A LEAF: it imports only the modal primitive and the suggestion list
+   (itself a leaf), so a tool can import it
    without either of them joining shell.ts's import loop through here.
 ============================================================================= */
 
 import { Modal } from "../modal/modal";
+import { attachSuggest } from "./suggest";
 
 export type QuickValues = Record<string, string | string[]>;
 
@@ -29,8 +31,10 @@ export type QuickField =
       kind: "text" | "date" | "time" | "number";
       placeholder?: string;
       value?: string;
-      /** Suggestions offered as you type, the way the tools' own forms do. */
-      suggestions?: string[];
+      /** Suggestions offered as you type, the way the tools' own forms do.
+       *  A function is asked again each time the list opens, with what the
+       *  other fields hold, so a tool can rank by the partner field. */
+      suggestions?: string[] | ((values: QuickValues) => string[]);
       step?: string;
     })
   | (FieldBase & { kind: "textarea"; placeholder?: string; value?: string })
@@ -175,18 +179,11 @@ function buildField(field: QuickField): HTMLElement {
           void submit();
         }
       });
-      if (field.kind === "text" && field.suggestions?.length) {
-        const list = document.createElement("datalist");
-        list.id = `${id}-list`;
-        for (const s of field.suggestions) {
-          const option = document.createElement("option");
-          option.value = s;
-          list.appendChild(option);
-        }
-        input.setAttribute("list", list.id);
-        wrap.appendChild(list);
-      }
       wrap.appendChild(input);
+      if (field.kind === "text" && field.suggestions) {
+        const suggestions = field.suggestions;
+        attachSuggest(input, () => (typeof suggestions === "function" ? suggestions(values) : suggestions));
+      }
       break;
     }
     case "textarea": {

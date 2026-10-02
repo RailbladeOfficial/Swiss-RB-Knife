@@ -32,6 +32,7 @@
    tool's half-filled form. See the DRAFT PERSISTENCE section.
 ============================================================================= */
 
+import { suggestFromDatalist } from "../core/suggest";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { devError, flash, setSubNavHandler, shortPath, flushOnQuit } from "../core/shell";
@@ -1868,7 +1869,7 @@ function buildPlayerPickerRow(index: number): HTMLElement {
   const input = document.createElement("input");
   input.type = "text";
   input.autocomplete = "off";
-  input.setAttribute("list", "gsProfileDatalist");
+  suggestFromDatalist(input, "gsProfileDatalist");
   input.placeholder = `Player ${index + 1}`;
   input.addEventListener("input", () => {
     // Full state pass rather than just the hint: whether Clear Players has

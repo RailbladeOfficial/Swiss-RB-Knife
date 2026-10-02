@@ -2625,3 +2625,48 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
   justify-content: flex-end;
   margin-top: 12px;
 }
+
+
+/* =============================================================================
+   SUGGESTION LIST (core/suggest.ts)
+   The app's own list under a name field, in place of the OS datalist. Same
+   panel as Kanban's tag search, so a picker looks like a picker everywhere.
+============================================================================= */
+
+.app-suggest {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: min(360px, 92vw);
+  max-height: min(300px, 50vh);
+  overflow-y: auto;
+  /* A menu for this purpose, so the Menus scrollbar switch governs it. */
+  --sb: var(--sb-menus);
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-panel);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
+}
+
+.app-suggest-row {
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.82rem;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.app-suggest-row:hover,
+.app-suggest-row.is-active {
+  background: var(--color-hover);
+}

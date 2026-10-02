@@ -1,0 +1,64 @@
+/* =============================================================================
+   PAIRING SUGGESTIONS: wiring
+   -----------------------------------------------------------------------------
+   The ranking itself is unit-tested in pair-rank.test.mjs. These hold the
+   parts that fail quietly: a native datalist creeping back in (it reorders
+   what it is given, which is the one thing this feature is), and a Setup
+   switch that saves but is not restored, or is restored but never acted on.
+============================================================================= */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { read, slice, filesUnder } from "./_source.mjs";
+
+test("every suggestion list in the app is drawn by the app, not the OS", () => {
+  assert.doesNotMatch(read("index.html"), /<input[^>]*\slist="/, "a field in index.html uses a native datalist");
+  const strays = [];
+  for (const file of filesUnder("src", ".ts")) {
+    const text = read(file);
+    if (/setAttribute\(\s*"list"/.test(text)) strays.push(file);
+  }
+  assert.deepEqual(strays, [], "these give a field a native datalist instead of attachSuggest");
+});
+
+const TOOLS = [
+  {
+    name: "Budget",
+    file: "src/tool/budget.ts",
+    keys: ["autoFillPair", "sourceFirst"],
+    restore: "function applyBudgetSettings(",
+    toggles: ["budgetAutoFillToggle", "budgetSourceFirstToggle"],
+    order: "applyExpenseFieldOrder()",
+    ranked: [/attachSuggest\(expenseCategoryInput, \(\) => rankedCategories\(expenseSourceInput\.value\)\)/, /attachSuggest\(expenseSourceInput, \(\) => rankedExpenseSources\(expenseCategoryInput\.value\)\)/],
+  },
+  {
+    name: "Time Tracker",
+    file: "src/tool/time-tracker.ts",
+    keys: ["autoFillPair", "activityFirst"],
+    restore: "function applyTTSettings(",
+    toggles: ["ttAutoFillToggle", "ttActivityFirstToggle"],
+    order: "applyTTFieldOrder()",
+    ranked: [/attachSuggest\(activityInput, \(\) => rankedActivities\(projectInput\.value\)\)/, /attachSuggest\(projectInput, \(\) => rankedProjects\(activityInput\.value\)\)/],
+  },
+];
+
+for (const tool of TOOLS) {
+  test(`${tool.name}: both pairing switches are saved, restored and acted on`, () => {
+    const src = read(tool.file);
+    for (const key of tool.keys) {
+      assert.match(src, new RegExp(String.raw`${key}: (appSettings|settings)\.${key}`), `${key} is never saved`);
+      assert.match(src, new RegExp(String.raw`own\.${key}`), `${key} is never read back`);
+    }
+    const restore = slice(tool.file, tool.restore, "\n}");
+    for (const id of tool.toggles) {
+      assert.match(restore, new RegExp(`"${id}"`), `${id} reverts when Setup reopens`);
+      assert.match(src, new RegExp(String.raw`getElementById\("${id}"\)!\.addEventListener\("change"`), `${id} changes nothing`);
+    }
+    // The order switch moves the fields as it changes, not only next launch.
+    const orderUses = src.split(tool.order).length - 1;
+    assert.ok(orderUses >= 2, "the field order is applied only once, or never");
+    for (const re of tool.ranked) assert.match(src, re, "a pair field is not ranked by its partner");
+    assert.match(src, /usualPartner\(/, "an empty partner field is never filled in");
+    assert.match(src, /if \(!(appSettings|settings)\.autoFillPair \|\| target\.value\.trim\(\)\) return;/, "the fill-in ignores its switch, or overwrites a filled field");
+  });
+}

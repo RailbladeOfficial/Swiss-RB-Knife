@@ -25,7 +25,9 @@
    Rust commands used: save_budget_data, load_budget_data
 ============================================================================= */
 
-import { openQuickForm } from "../core/quick-form";
+import { openQuickForm, type QuickField } from "../core/quick-form";
+import { rankNames, usualPartner, type PairUse } from "../core/pair-rank";
+import { attachSuggest, suggestFromDatalist } from "../core/suggest";
 import { invoke } from "@tauri-apps/api/core";
 import { loadToolJson, saveToolJson, writesFrozen } from "../core/tool-store";
 import { newId } from "../core/ids";
@@ -1194,6 +1196,12 @@ type BudgetAppSettings = {
   reminderMonthDays: number[];
   /** false = Gentle (toast), true = Aggressive (startup modal). */
   reminderAggressive: boolean;
+  /** Fill an empty Category from the Source typed, or the other way round,
+   *  with the pairing used most. On by default. See PAIRING SUGGESTIONS. */
+  autoFillPair: boolean;
+  /** Puts the expense Source field before Category, for whoever thinks of
+   *  the store first. */
+  sourceFirst: boolean;
   /** Epoch ms of the last change to any budget data. 0 = never recorded. */
   lastUpdatedAt: number;
   /** Cached newestBudgetDataAt() from the last time the data was readable.
@@ -1215,6 +1223,8 @@ let appSettings: BudgetAppSettings = {
   reminderDays: 7,
   reminderMonthDays: [1],
   reminderAggressive: false, // Gentle by default
+  autoFillPair: true,
+  sourceFirst: false,
   lastUpdatedAt: 0,
   dataNewestAt: 0,
 };
@@ -1238,6 +1248,9 @@ async function loadAppSettings(): Promise<void> {
       appSettings.showCleared = own.showCleared !== false; // default on
       appSettings.startupMode =
         own.startupMode === "last-view" ? "last-view" : "current-month";
+      // Absent in a file from before these existed: on, and Category first.
+      appSettings.autoFillPair = own.autoFillPair !== false;
+      appSettings.sourceFirst = own.sourceFirst === true;
       readReminderSettings(own);
     } else {
       // First run after the settings split: adopt any legacy budget* keys
@@ -1304,6 +1317,8 @@ async function saveAppSettings(): Promise<void> {
       reminderDays: appSettings.reminderDays,
       reminderMonthDays: appSettings.reminderMonthDays,
       reminderAggressive: appSettings.reminderAggressive,
+      autoFillPair: appSettings.autoFillPair,
+      sourceFirst: appSettings.sourceFirst,
       lastUpdatedAt: appSettings.lastUpdatedAt,
       dataNewestAt: appSettings.dataNewestAt,
     };
@@ -3536,12 +3551,9 @@ function makeLedgerEditable(
     input.type = "text";
     input.value = original === "—" ? "" : original;
     if (column === "category") {
-      input.setAttribute("list", "budgetCategoryList");
+      suggestFromDatalist(input, "budgetCategoryList");
     } else if (column === "name") {
-      input.setAttribute(
-        "list",
-        item.kind === "income" ? "budgetSourceList" : "budgetExpenseSourceList",
-      );
+      suggestFromDatalist(input, item.kind === "income" ? "budgetSourceList" : "budgetExpenseSourceList");
     }
   }
 
@@ -4372,7 +4384,7 @@ function renderSplitRows(): void {
       const category = document.createElement("input");
       category.type = "text";
       category.placeholder = "Where did this part go?";
-      category.setAttribute("list", "budgetCategoryList");
+      suggestFromDatalist(category, "budgetCategoryList");
       category.autocomplete = "off";
       category.value = draft.category;
       category.addEventListener("input", () => {
@@ -4385,7 +4397,7 @@ function renderSplitRows(): void {
     const source = document.createElement("input");
     source.type = "text";
     source.placeholder = isIncome ? "Who paid this part?" : "Optional";
-    source.setAttribute("list", isIncome ? "budgetSourceList" : "budgetExpenseSourceList");
+    suggestFromDatalist(source, isIncome ? "budgetSourceList" : "budgetExpenseSourceList");
     source.autocomplete = "off";
     source.value = draft.source;
     source.addEventListener("input", () => {
@@ -5395,6 +5407,99 @@ function setEntryType(type: "income" | "expense"): void {
   expenseFieldsEl.style.display = type === "expense" ? "" : "none";
 }
 
+/* -----------------------------------------------------------------------------
+   PAIRING SUGGESTIONS
+   -----------------------------------------------------------------------------
+   An expense names a Category and a Source, and most Sources are filed under
+   the same Category most of the time. The lists under those fields lead with
+   what you have used together, read off your own entries (see
+   core/pair-rank.ts for the scoring), and an empty one is filled in with the
+   usual pairing when you leave the other. Income has no second field, so its
+   Source list is ordered by use alone.
+
+   Only active names are offered or filled in, the same as the lists always
+   were. A filled-in field is selected when you tab into it, so typing over
+   the guess replaces it in one go.
+----------------------------------------------------------------------------- */
+
+function categoryNameOf(id: string): string {
+  return data.categories.find((c) => c.id === id)?.name ?? "";
+}
+
+/** Expenses as category picks, each with the Source it was filed with. */
+function categoryUses(): PairUse[] {
+  return data.fluctuatingExpenses.map((e) => ({ name: categoryNameOf(e.categoryId), partner: e.description, date: e.date }));
+}
+
+/** The same expenses read the other way: Sources, with their Category. */
+function expenseSourceUses(): PairUse[] {
+  return data.fluctuatingExpenses.map((e) => ({ name: e.description, partner: categoryNameOf(e.categoryId), date: e.date }));
+}
+
+function incomeSourceUses(): PairUse[] {
+  return data.incomeEntries.map((e) => ({
+    name: data.incomeSources.find((s) => s.id === e.sourceId)?.name ?? "",
+    partner: "",
+    date: e.date,
+  }));
+}
+
+/** The ranked choices for each of the three fields, given what its partner
+ *  holds. Exported in spirit to the quick actions, which ask the same. */
+function rankedCategories(source: string): string[] {
+  return rankNames(getActiveCategories().map((c) => c.name), categoryUses(), source, today());
+}
+function rankedExpenseSources(category: string): string[] {
+  return rankNames(getActiveExpenseSources().map((s) => s.name), expenseSourceUses(), category, today());
+}
+function rankedIncomeSources(): string[] {
+  return rankNames(getActiveIncomeSources().map((s) => s.name), incomeSourceUses(), "", today());
+}
+
+/** Fills `target` with the usual partner of what `from` holds, if `target` is
+ *  empty and the preference is on. Marked, so focusing it selects the guess. */
+function fillUsualPartner(from: HTMLInputElement, target: HTMLInputElement, names: string[], uses: PairUse[]): void {
+  if (!appSettings.autoFillPair || target.value.trim()) return;
+  const guess = usualPartner(names, uses, from.value, today());
+  if (!guess) return;
+  target.value = guess;
+  target.dataset.autofilled = "1";
+}
+
+function wirePairSuggestions(): void {
+  attachSuggest(incomeSourceInput, rankedIncomeSources);
+  attachSuggest(expenseCategoryInput, () => rankedCategories(expenseSourceInput.value));
+  attachSuggest(expenseSourceInput, () => rankedExpenseSources(expenseCategoryInput.value));
+
+  expenseSourceInput.addEventListener("change", () =>
+    fillUsualPartner(expenseSourceInput, expenseCategoryInput, getActiveCategories().map((c) => c.name), categoryUses()),
+  );
+  expenseCategoryInput.addEventListener("change", () =>
+    fillUsualPartner(expenseCategoryInput, expenseSourceInput, getActiveExpenseSources().map((s) => s.name), expenseSourceUses()),
+  );
+  for (const input of [expenseCategoryInput, expenseSourceInput]) {
+    // Selected on the way in, so typing replaces the guess rather than
+    // appending to it. Once touched it is the person's own value.
+    input.addEventListener("focus", () => {
+      if (input.dataset.autofilled) input.select();
+    });
+    input.addEventListener("input", (e) => {
+      if ((e as InputEvent).inputType !== undefined) delete input.dataset.autofilled;
+    });
+  }
+}
+
+/** Puts Source before Category in the expense row, or back, per Setup. Tab
+ *  follows the order on screen, so the tab stops are swapped with them. */
+function applyExpenseFieldOrder(): void {
+  const [first, second] = appSettings.sourceFirst
+    ? [expenseSourceInput, expenseCategoryInput]
+    : [expenseCategoryInput, expenseSourceInput];
+  expenseFieldsEl.insertBefore(first, second);
+  first.tabIndex = 2;
+  second.tabIndex = 3;
+}
+
 /** The one way an income entry is made, from the tool's form or a quick
  *  action. False when it was refused, which it has already said. */
 function commitIncome(fields: {
@@ -5491,8 +5596,11 @@ function addExpenseEntry(): void {
   expenseSourceInput.value = "";
   expenseAmountInput.value = "";
   expenseNotesInput.value = "";
+  delete expenseCategoryInput.dataset.autofilled;
+  delete expenseSourceInput.dataset.autofilled;
 
-  expenseCategoryInput.focus();
+  // Back to whichever field comes first, for the next one in a run.
+  (appSettings.sourceFirst ? expenseSourceInput : expenseCategoryInput).focus();
   flash("Expense entry added", "success");
 }
 
@@ -5528,7 +5636,7 @@ export function quickAddIncome(): void {
         kind: "text",
         key: "source",
         label: "Source",
-        suggestions: getActiveIncomeSources().map((s) => s.name),
+        suggestions: () => rankedIncomeSources(),
       },
       { kind: "number", key: "expected", label: "Expected", step: "0.01" },
       { kind: "number", key: "actual", label: "Actual (empty is the same as Expected)", step: "0.01" },
@@ -5563,23 +5671,30 @@ export function quickAddExpense(): void {
   openQuickForm({
     title: "Add Expense",
     submitLabel: "Add Expense",
-    fields: () => [
-      { kind: "date", key: "date", label: "Date", value: today() },
-      {
-        kind: "text",
-        key: "category",
-        label: "Category",
-        suggestions: getActiveCategories().map((c) => c.name),
-      },
-      {
-        kind: "text",
-        key: "description",
-        label: "Description",
-        suggestions: getActiveExpenseSources().map((d) => d.name),
-      },
-      { kind: "number", key: "amount", label: "Amount", step: "0.01" },
-      { kind: "text", key: "notes", label: "Notes" },
-    ],
+    fields: () => {
+      // Same order and ranking as the tool's own form.
+      const pair: QuickField[] = [
+        {
+          kind: "text",
+          key: "category",
+          label: "Category",
+          suggestions: (v) => rankedCategories(String(v.description ?? "")),
+        },
+        {
+          kind: "text",
+          key: "description",
+          label: "Source",
+          suggestions: (v) => rankedExpenseSources(String(v.category ?? "")),
+        },
+      ];
+      if (appSettings.sourceFirst) pair.reverse();
+      return [
+        { kind: "date", key: "date", label: "Date", value: today() },
+        ...pair,
+        { kind: "number", key: "amount", label: "Amount", step: "0.01" },
+        { kind: "text", key: "notes", label: "Notes" },
+      ];
+    },
     submit: (v) => {
       const late = quickAddRefusal();
       if (late) {
@@ -6817,6 +6932,10 @@ function applyBudgetSettings(): void {
   budgetShowClearedToggle.checked = appSettings.showCleared;
   budgetShowClearedLabel.textContent = appSettings.showCleared ? "On" : "Off";
   budgetStartupModeSelect.value = appSettings.startupMode;
+  (document.getElementById("budgetAutoFillToggle") as HTMLInputElement).checked = appSettings.autoFillPair;
+  document.getElementById("budgetAutoFillLabel")!.textContent = appSettings.autoFillPair ? "On" : "Off";
+  (document.getElementById("budgetSourceFirstToggle") as HTMLInputElement).checked = appSettings.sourceFirst;
+  document.getElementById("budgetSourceFirstLabel")!.textContent = appSettings.sourceFirst ? "On" : "Off";
   applyBudgetReminderSettings();
   _applyEncryptionSettingsUI();
 }
@@ -7325,6 +7444,8 @@ async function _continueInit(): Promise<void> {
     addExpenseBtn.addEventListener("click", addExpenseEntry);
     bindEnterToSubmit(incomeFieldsEl, addIncomeBtn);
     bindEnterToSubmit(expenseFieldsEl, addExpenseBtn);
+    wirePairSuggestions();
+    applyExpenseFieldOrder();
 
     // Mirror Expected → Actual until the user edits Actual directly.
     incomeExpectedInput.addEventListener("input", () => {
@@ -7414,6 +7535,19 @@ async function _continueInit(): Promise<void> {
       budgetQuickDeleteLabel.textContent = appSettings.quickDelete ? "On" : "Off";
       saveAppSettings();
       renderEntries(); // re-render so delete buttons appear/disappear
+    });
+
+    document.getElementById("budgetAutoFillToggle")!.addEventListener("change", (e) => {
+      appSettings.autoFillPair = (e.target as HTMLInputElement).checked;
+      document.getElementById("budgetAutoFillLabel")!.textContent = appSettings.autoFillPair ? "On" : "Off";
+      saveAppSettings();
+    });
+
+    document.getElementById("budgetSourceFirstToggle")!.addEventListener("change", (e) => {
+      appSettings.sourceFirst = (e.target as HTMLInputElement).checked;
+      document.getElementById("budgetSourceFirstLabel")!.textContent = appSettings.sourceFirst ? "On" : "Off";
+      saveAppSettings();
+      applyExpenseFieldOrder();
     });
 
     budgetShowClearedToggle.addEventListener("change", () => {
