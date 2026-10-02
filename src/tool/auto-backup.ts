@@ -750,8 +750,8 @@ function renderDetailsToggle(): void {
   detailsToggle.disabled = backupRunning;
   detailsToggleWrap.classList.toggle("ab-details-locked", backupRunning);
   detailsLabel.textContent = config.showDetails
-    ? "Show Progress Details (slow)"
-    : "Hide Progress Details (fast)";
+    ? "Progress Details: On (slower)"
+    : "Progress Details: Off (faster)";
 }
 
 async function runEstimate(): Promise<void> {

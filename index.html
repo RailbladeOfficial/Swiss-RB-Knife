@@ -2196,10 +2196,12 @@
               <!-- Details toggle. On (default) = live per-file progress but
                    slower; off = robocopy runs unmonitored, much faster, with
                    the bar/stats updating per-folder and no file text. The
-                   text label reflects the CURRENT state. -->
+                   label is a fixed name plus the CURRENT state, never a verb:
+                   "Hide Progress Details" read as a button to press, so it
+                   was unclear which mode was actually on. -->
               <div id="ab-details-toggle-wrap" class="ab-details-toggle-wrap toggle-with-label"
-                title="Live progress makes large backups slower; turn it off for speed">
-                <span id="ab-details-label">Show Progress Details (slow)</span>
+                title="On: shows each file as it copies, which makes large backups slower. Off: updates once per folder, which is faster.">
+                <span id="ab-details-label">Progress Details: On (slower)</span>
                 <label class="toggle-switch">
                   <input type="checkbox" id="ab-details-toggle" checked />
                   <span class="toggle-slider"></span>
