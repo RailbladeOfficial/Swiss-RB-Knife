@@ -104,6 +104,14 @@ import {
   settings,
   setSettings,
 } from "./settings-store";
+import {
+  GLOBAL_MENU_EXIT_ID,
+  GLOBAL_MENU_SORTS,
+  globalMenuDef,
+  normalizeGlobalMenu,
+  orderGlobalMenu,
+  type GlobalMenuSort,
+} from "./global-menu";
 // Re-exported so the many existing `import { settings } from "./shell"` call
 // sites keep working. New code should import from ./settings-store directly.
 export {
@@ -153,6 +161,9 @@ import {
   setPinned,
 } from "./sidebar-edit";
 import { applyScrollbars } from "./scrollbars";
+// The Customize Right-Click Menu screen wires itself as it loads; the badge
+// is what Settings asks of it.
+import { refreshGlobalMenuBadge } from "./menu-edit";
 import { attachMenu, openMenu, isTextEntry, type MenuItem } from "../menu/menu";
 import { openEditMenu, setEditMenuNotify } from "../menu/edit-menu";
 // Re-exported so tool files keep importing it from "./shell", their existing
@@ -1818,12 +1829,30 @@ function toolHeaderItems(): MenuItem[] {
  *  two-way switch, so the menu can reach Bare and can walk back out of it the
  *  same way the key does. */
 function appMenuItems(): MenuItem[] {
-  return [
-    { label: "About…", onClick: () => document.getElementById("aboutBtn")!.click() },
-    { label: "App Settings…", onClick: () => settingsModal.open() },
-    { label: "Toggle View (F11)", onClick: cycleViewMode },
-    { label: "Exit Swiss RB Knife…", danger: true, onClick: () => openExitModal() },
-  ];
+  return orderGlobalMenu(settings.globalMenuItems, settings.globalMenuSort)
+    .filter((it) => it.shown && globalMenuRowAvailable(it.id))
+    .map((it) => ({
+      label: globalMenuDef(it.id)!.label,
+      danger: it.id === GLOBAL_MENU_EXIT_ID,
+      onClick: () => GLOBAL_MENU_ACTIONS[it.id]?.(),
+    }));
+}
+
+/** What each app-wide row does, by its id in core/global-menu.ts. A row with
+ *  no entry here does nothing, which a check in the suite rules out. */
+const GLOBAL_MENU_ACTIONS: Record<string, () => void> = {
+  about: () => document.getElementById("aboutBtn")!.click(),
+  settings: () => settingsModal.open(),
+  view: cycleViewMode,
+  [GLOBAL_MENU_EXIT_ID]: () => openExitModal(),
+};
+
+/** Whether a row can show at all: a row that belongs to a tool needs the tool
+ *  turned on, whatever its own switch says. Exported for the editor, which
+ *  grays such a row out rather than leaving it to be switched on for nothing. */
+export function globalMenuRowAvailable(id: string): boolean {
+  const tool = globalMenuDef(id)?.tool;
+  return tool === undefined || isToolVisible(tool);
 }
 
 /** Whether a right-click on empty space should produce a menu at all. */
@@ -2280,6 +2309,10 @@ async function loadSettings(): Promise<void> {
           ? merged.toolCategories
           : DEFAULT_SETTINGS.toolCategories,
       scrollbars: normalizeScrollbarAreas(merged.scrollbars),
+      globalMenuItems: normalizeGlobalMenu(merged.globalMenuItems),
+      globalMenuSort: GLOBAL_MENU_SORTS.includes(merged.globalMenuSort as GlobalMenuSort)
+        ? (merged.globalMenuSort as GlobalMenuSort)
+        : DEFAULT_SETTINGS.globalMenuSort,
     });
   } catch (err) {
     /* Opens on defaults, so the app is usable. It does NOT then write them
@@ -2438,7 +2471,12 @@ export function appConfirm(
 
 export const settingsModal = new Modal(settingsBackdrop, {
   tabs: settingsTabs,
-  onOpen: () => applySettings(),
+  onOpen: () => {
+    applySettings();
+    // Counts only rows whose tool is on, so it is read fresh each time
+    // rather than kept in step with every tool being shown or hidden.
+    refreshGlobalMenuBadge();
+  },
 });
 
 /** Opens App Settings, optionally on a named tab.

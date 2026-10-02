@@ -3334,6 +3334,14 @@
             </div>
 
             <div class="settings-row">
+              <div class="settings-label-col">
+                <span>Right-Click Menu:</span>
+                <span id="globalMenuBadge" class="settings-status-badge"></span>
+              </div>
+              <button id="globalMenuEditBtn" class="settings-action-btn">Customize</button>
+            </div>
+
+            <div class="settings-row">
               <span>App Lock:</span>
               <div class="toggle-with-label">
                 <span id="appLockLabel">Off</span>
@@ -3611,6 +3619,45 @@
               title="Show every hidden tool again">Unhide All</button>
           </div>
           <div id="sidebarEditHiddenList" class="sidebar-edit-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       CUSTOMIZE RIGHT-CLICK MENU
+       The rows every background right-click ends with. Reached from
+       Settings > Preferences, so its Back arrow returns there. See
+       core/menu-edit.ts.
+  ====================================================================== -->
+  <div id="globalMenuEditBackdrop" class="modal-backdrop" style="display: none;">
+    <div class="modal sidebar-edit-modal">
+      <div class="modal-header">
+        <button id="globalMenuEditBack" class="nav-back-btn modal-header-left" title="Back to Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+        </button>
+        <span>Customize Right-Click Menu</span>
+        <button id="globalMenuEditClose" class="modal-close-btn modal-header-right" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="text-align:left;">
+        <div class="sidebar-edit-controls">
+          <div class="settings-row">
+            <span>Sort:</span>
+            <select id="globalMenuSortSelect" class="settings-select">
+              <option value="classic">Classic</option>
+              <option value="az">A-Z</option>
+              <option value="za">Z-A</option>
+              <option value="custom" disabled>Custom (dragged)</option>
+            </select>
+          </div>
+        </div>
+        <p class="sidebar-edit-hint">The rows at the end of every right-click menu. Drag to reorder, which switches
+          you to a custom order. Click the eye to show or hide a row. Exit always stays last.</p>
+        <div id="globalMenuEditList" class="sidebar-edit-list"></div>
+        <div class="global-menu-edit-actions">
+          <button id="globalMenuResetBtn" class="modal-cancel-btn">Reset to Default</button>
         </div>
       </div>
     </div>

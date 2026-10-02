@@ -1,0 +1,67 @@
+/* =============================================================================
+   THE APP-WIDE RIGHT-CLICK ROWS  (true unit tests, plus the wiring)
+   -----------------------------------------------------------------------------
+   global-menu.ts imports nothing, so Node runs it directly. What it promises:
+   Exit is last whatever the sort or the stored order says, a stored list
+   from an older install gains new rows where they belong without losing its
+   order, and every row it names does something in shell.ts.
+============================================================================= */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { read, slice } from "./_source.mjs";
+import {
+  GLOBAL_MENU_DEFS,
+  GLOBAL_MENU_EXIT_ID,
+  freshGlobalMenu,
+  normalizeGlobalMenu,
+  orderGlobalMenu,
+} from "../../src/core/global-menu.ts";
+
+const ids = (items) => items.map((it) => it.id);
+
+test("Exit is the last row in every sort and every stored order", () => {
+  assert.equal(GLOBAL_MENU_DEFS.at(-1).id, GLOBAL_MENU_EXIT_ID, "Exit is not last in Classic order");
+  const scrambled = [
+    { id: GLOBAL_MENU_EXIT_ID, shown: true },
+    ...freshGlobalMenu().filter((it) => it.id !== GLOBAL_MENU_EXIT_ID).reverse(),
+  ];
+  for (const sort of ["classic", "az", "za", "custom"]) {
+    assert.equal(ids(orderGlobalMenu(scrambled, sort)).at(-1), GLOBAL_MENU_EXIT_ID, `${sort} moves Exit up`);
+  }
+  assert.equal(ids(normalizeGlobalMenu(scrambled)).at(-1), GLOBAL_MENU_EXIT_ID, "a stored list keeps Exit above other rows");
+});
+
+test("A-Z reads the names, not the ellipsis", () => {
+  const az = ids(orderGlobalMenu(freshGlobalMenu(), "az"));
+  assert.deepEqual(az.slice(0, 3), ["about", "settings", "view"]);
+  const za = ids(orderGlobalMenu(freshGlobalMenu(), "za"));
+  assert.deepEqual(za.slice(0, 3), ["view", "settings", "about"]);
+});
+
+test("a stored list keeps its order and choices, and gains rows it has never seen", () => {
+  const stored = [
+    { id: "view", shown: false },
+    { id: "about", shown: true },
+    { id: "nonsense", shown: true },
+    { id: "about", shown: false },
+  ];
+  const result = normalizeGlobalMenu(stored);
+  assert.ok(!ids(result).includes("nonsense"), "an unknown row survives");
+  assert.equal(ids(result).filter((id) => id === "about").length, 1, "a duplicate row survives");
+  assert.equal(result.find((it) => it.id === "view").shown, false, "a hidden row comes back shown");
+  assert.ok(ids(result).indexOf("view") < ids(result).indexOf("about"), "the stored order is lost");
+  assert.deepEqual([...ids(result)].sort(), ids(GLOBAL_MENU_DEFS).sort(), "a row is missing after normalizing");
+  assert.deepEqual(normalizeGlobalMenu("garbage"), freshGlobalMenu(), "an unreadable value is not the default");
+});
+
+test("every row does something, and a tool's row needs its tool", () => {
+  const shell = read("src/core/shell.ts");
+  const actions = slice("src/core/shell.ts", "const GLOBAL_MENU_ACTIONS", "\n};");
+  for (const def of GLOBAL_MENU_DEFS) {
+    const key = def.id === GLOBAL_MENU_EXIT_ID ? "[GLOBAL_MENU_EXIT_ID]" : def.id;
+    assert.ok(actions.includes(`${key}:`) || actions.includes(`"${key}":`), `${def.id} has no action`);
+  }
+  assert.match(slice("src/core/shell.ts", "function appMenuItems(", "\n}"), /globalMenuRowAvailable\(it\.id\)/, "a tool's row shows while its tool is off");
+  assert.match(shell, /globalMenuItems: normalizeGlobalMenu\(merged\.globalMenuItems\)/, "the stored rows are not read back on load");
+});

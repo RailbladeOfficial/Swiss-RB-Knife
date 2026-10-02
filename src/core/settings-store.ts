@@ -17,6 +17,8 @@
 ============================================================================= */
 
 import { DEFAULT_THEME_ID } from "../theme/theme-ids";
+// Also a leaf: it imports nothing, so it keeps this file out of the loop too.
+import { freshGlobalMenu, type GlobalMenuItemState, type GlobalMenuSort } from "./global-menu";
 
 export type SidebarItemState = {
   key: string;
@@ -184,6 +186,10 @@ export type ShellSettings = {
   /** Which areas show a scrollbar. Empty by default: every scrollbar in the
    *  app is hidden unless its area is listed here. */
   scrollbars: ScrollbarArea[];
+  /** The app-wide right-click rows: which show, and their order under the
+   *  Custom sort. See core/global-menu.ts. */
+  globalMenuItems: GlobalMenuItemState[];
+  globalMenuSort: GlobalMenuSort;
 };
 
 export const DEFAULT_SETTINGS: ShellSettings = {
@@ -228,6 +234,8 @@ export const DEFAULT_SETTINGS: ShellSettings = {
   sidebarSort: "classic",
   toolCategories: false,
   scrollbars: [],
+  globalMenuItems: freshGlobalMenu(),
+  globalMenuSort: "classic",
 };
 
 /** The live settings object. Exported as a `let` so importers see reassignments

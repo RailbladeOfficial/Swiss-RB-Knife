@@ -2548,3 +2548,22 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
+
+
+/* =============================================================================
+   CUSTOMIZE RIGHT-CLICK MENU (core/menu-edit.ts)
+   Borrows the Edit Home/Sidebar rows; these are only what that screen lacks.
+============================================================================= */
+
+/* "Budget is turned off", on a row whose tool is hidden. */
+.global-menu-edit-note {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.global-menu-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
