@@ -6954,6 +6954,19 @@ function renderTagVocabulary(wrap: HTMLElement, scope: TagScope, board: Board | 
     addBtn.addEventListener("click", () => openTagEditor(null, category.id, scope, board));
     head.appendChild(addBtn);
 
+    // Only a board's own, active category: a default is already global, and a
+    // retired one is not something anyone wants new boards to start from.
+    if (scope === "board" && board && category.status === "active") {
+      const promoteBtn = document.createElement("button");
+      promoteBtn.type = "button";
+      promoteBtn.className = "settings-action-btn";
+      promoteBtn.textContent = "Add to Global";
+      promoteBtn.title =
+        "Copies this category and its active tags into Global Tags, where other boards can copy them in. This board is not changed.";
+      promoteBtn.addEventListener("click", () => promoteCategoryToGlobal(board, category));
+      head.appendChild(promoteBtn);
+    }
+
     block.appendChild(head);
 
     const chips = document.createElement("div");
@@ -7250,6 +7263,58 @@ function copyDefaultTagsToBoard(board: Board): void {
   markBoard(board.id);
   renderBoardTagList();
   flash(`Copied in ${addedCategories} categor(ies) and ${addedTags} tag(s).`);
+}
+
+/**
+ * Copies one board category, and its active tags, into the defaults. The
+ * reverse trip of copyDefaultTagsToBoard, and it follows the same rules for
+ * the same reasons: matched by NAME, so a default that already has "Versions"
+ * gains the versions it is missing rather than a second "Versions"; fresh ids,
+ * so the board's copy and the default have nothing to do with each other
+ * afterwards; and pressing it twice adds nothing the second time.
+ *
+ * The board is not touched. Its cards keep wearing its own tags, and no other
+ * board picks this up until it copies the defaults in.
+ */
+function promoteCategoryToGlobal(board: Board, category: TagCategory): void {
+  let target = globalTagCategories.find(
+    (c) => c.name.toLowerCase() === category.name.toLowerCase(),
+  );
+  const newCategory = !target;
+  if (!target) {
+    target = { id: newId(), name: category.name, color: category.color, status: "active" };
+    globalTagCategories.push(target);
+  }
+
+  let addedTags = 0;
+  for (const tag of board.tags.filter((t) => t.categoryId === category.id)) {
+    if (tag.status === "retired") continue;
+    const exists = globalTags.some(
+      (t) => t.categoryId === target!.id && t.name.toLowerCase() === tag.name.toLowerCase(),
+    );
+    if (exists) continue;
+    globalTags.push({
+      id: newId(),
+      categoryId: target.id,
+      name: tag.name,
+      color: tag.color,
+      status: "active",
+    });
+    addedTags += 1;
+  }
+
+  if (!newCategory && addedTags === 0) {
+    flash(`Global Tags already has every tag in ${category.name}.`);
+    return;
+  }
+  markIndex();
+  renderTagCategoriesList();
+  const tagsText = `${addedTags} ${addedTags === 1 ? "tag" : "tags"}`;
+  flash(
+    newCategory
+      ? `Added ${category.name} and ${tagsText} to Global Tags.`
+      : `Added ${tagsText} to ${category.name} in Global Tags.`,
+  );
 }
 
 let tagCatEditId: string | null = null;

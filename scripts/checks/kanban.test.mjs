@@ -2703,3 +2703,16 @@ test("the Priority and Effort filters are real filters, and clear with the rest"
   assert.match(bar, /buildFilterLevelGroup\("Priority", filterPriorities, priorityChoices\)/);
   assert.match(bar, /buildFilterLevelGroup\("Effort", filterEfforts, effortChoices\)/);
 });
+
+test("Add to Global merges by name and never touches the board", () => {
+  /* The reverse of Copy in Defaults, with the same rules: a same-named default
+     category gains only what it is missing, the copies get fresh ids, and the
+     board and its cards are left exactly as they were. */
+  const fn = kbSlice("function promoteCategoryToGlobal(", "\n}");
+  assert.match(fn, /c\.name\.toLowerCase\(\) === category\.name\.toLowerCase\(\)/, "a second category with the same name can be made");
+  assert.match(fn, /tag\.status === "retired"\) continue/, "retired tags are carried into Global Tags");
+  assert.match(fn, /id: newId\(\)/, "a global copy shares an id with the board's tag");
+  assert.doesNotMatch(fn, /markBoard|board\.tags(\.push|\s*=)|board\.tagCategories(\.push|\s*=)/, "promoting rewrites the board");
+  assert.match(fn, /markIndex\(\)/, "the new defaults are never saved");
+  assert.match(fn, /flash\(/, "promoting says nothing about what it did");
+});
