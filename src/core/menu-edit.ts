@@ -224,7 +224,6 @@ function render(): void {
   keepViewToggle.disabled = viewShown;
   keepViewLabel.textContent = keepOn ? "On" : "Off";
   keepViewRow.classList.toggle("global-menu-edit-locked", viewShown);
-  keepViewRow.title = viewShown ? "Toggle View is shown, so it is in the menu in every view already." : "";
   const rows = orderedRows();
   const shown = rows.filter((it) => it.shown);
   const hidden = rows.filter((it) => !it.shown);
