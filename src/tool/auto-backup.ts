@@ -699,6 +699,61 @@ function updateSizeTagForPath(path: string, bytes: number | null): void {
   }
 }
 
+/**
+ * The exclusions that actually leave something out: inside a source, and not
+ * inside another exclusion (whose total would already count it). Paths
+ * compared the way the backend compares them.
+ */
+function effectiveExclusions(): string[] {
+  const inside = config.exclusions.filter((ex) => insideASource(ex, config.sources));
+  return inside.filter((ex) => !inside.some((other) => other !== ex && isInsideFolder(ex, other)));
+}
+
+/** What the excluded folders hold, summed, or null while any is still being
+ *  measured. */
+let excludedTotals: { bytes: number; files: number; dirs: number } | null = null;
+
+/** The Excluded row of the Summary: shown only while there is an exclusion,
+ *  and the files, dirs and size the exclusions leave out of the sources. */
+function refreshExcludedSummary(): void {
+  const section = document.getElementById("ab-excluded-summary");
+  if (!section) return;
+  section.style.display = config.exclusions.length > 0 ? "" : "none";
+  const filesEl = document.getElementById("ab-excl-files")!;
+  const dirsEl = document.getElementById("ab-excl-dirs")!;
+  const sizeEl = document.getElementById("ab-excl-size")!;
+
+  let bytes = 0, files = 0, dirs = 0, pending = false;
+  for (const ex of effectiveExclusions()) {
+    const size = sizeCache.get(ex);
+    const stats = statsCache.get(ex);
+    if (size === null || size === undefined || !stats) {
+      pending = true;
+      continue;
+    }
+    bytes += size;
+    files += stats.files;
+    // The folder itself is a directory the backup also leaves out.
+    dirs += stats.dirs + 1;
+  }
+  excludedTotals = pending ? null : { bytes, files, dirs };
+
+  if (config.exclusions.length > 0 && effectiveExclusions().length === 0) {
+    // Every exclusion is outside the sources, so nothing is left out.
+    filesEl.textContent = "0";
+    dirsEl.textContent = "0";
+    sizeEl.textContent = formatBytes(0);
+  } else if (pending) {
+    filesEl.textContent = files > 0 ? `${files.toLocaleString()}+` : "…";
+    dirsEl.textContent = dirs > 0 ? `${dirs.toLocaleString()}+` : "…";
+    sizeEl.textContent = `${formatBytes(bytes)} (scanning…)`;
+  } else {
+    filesEl.textContent = files.toLocaleString();
+    dirsEl.textContent = dirs.toLocaleString();
+    sizeEl.textContent = formatBytes(bytes);
+  }
+}
+
 function refreshSummary(): void {
   let total = 0;
   let files = 0;
@@ -719,6 +774,7 @@ function refreshSummary(): void {
   totalSourceBytes = total;
   totalSourceFiles = files;
   totalSourceDirs  = dirs;
+  refreshExcludedSummary();
 
   if (config.sources.length === 0) {
     totalSizeEl.textContent  = "—";
@@ -1184,18 +1240,28 @@ function renderDestList(): void {
   });
 }
 
-/** Whether `path` sits strictly inside one of `sources`, compared the way the
- *  backend compares: case-insensitive, either slash, no trailing separator.
- *  The backend is the authority and refuses the run either way; this is what
- *  lets the list say so before anyone presses Run. */
+/** A path the way the backend compares paths (normalize_path in
+ *  auto_backup.rs): backslashes, no trailing separator, lowercase. */
+function normPath(p: string): string {
+  return p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+}
+
+/** Whether `path` sits strictly inside `folder`. */
+function isInsideFolder(path: string, folder: string): boolean {
+  return normPath(path).startsWith(`${normPath(folder)}\\`);
+}
+
+/** Whether `path` sits strictly inside one of `sources`. The backend is the
+ *  authority and refuses the run either way; this is what lets the list say
+ *  so before anyone presses Run. */
 function insideASource(path: string, sources: string[]): boolean {
-  const norm = (p: string): string => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
-  const p = norm(path);
-  return sources.some((s) => p.startsWith(`${norm(s)}\\`));
+  return sources.some((s) => isInsideFolder(path, s));
 }
 
 function renderExcludeList(): void {
   excludeList.innerHTML = "";
+  // The Summary's Excluded row reads this list, so it is redrawn with it.
+  refreshExcludedSummary();
 
   if (config.exclusions.length === 0) {
     const empty = document.createElement("div");
@@ -2170,14 +2236,16 @@ async function openRunConfirmModal(): Promise<void> {
     // No trustworthy estimate yet (still scanning, or config just changed):
     // fall back to the source totals as an explicit UPPER BOUND, a mirror
     // run never copies more than the sources contain.
-    const scanning = config.sources.some((s) => sizeCache.get(s) == null);
-    const n = totalSourceFiles;
+    // Sources less what the exclusions leave out: still an upper bound, and a
+    // closer one. Counted as still scanning until the exclusions are measured.
+    const scanning = config.sources.some((s) => sizeCache.get(s) == null) || excludedTotals === null;
+    const n = Math.max(0, totalSourceFiles - (excludedTotals?.files ?? 0));
     confirmFilesEl.textContent = scanning
       ? `${n.toLocaleString()}+ files`
       : `up to ${n.toLocaleString()} ${n === 1 ? "file" : "files"}`;
     confirmSizeEl.textContent = scanning
       ? "size still being calculated"
-      : `up to ${formatBytes(totalSourceBytes * config.destinations.length)}`;
+      : `up to ${formatBytes(Math.max(0, totalSourceBytes - (excludedTotals?.bytes ?? 0)) * config.destinations.length)}`;
   }
   confirmDrivesEl.textContent = formatDriveList(config.destinations);
 

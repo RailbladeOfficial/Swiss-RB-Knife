@@ -1292,3 +1292,18 @@ test("Auto-Backup's excluded folders edit and show their size like source folder
   // An edit is held to the same rules as an add: inside a source, not a duplicate.
   assert.match(slice("src/tool/auto-backup.ts", "function makePathEditable(", "\n}"), /checkExclusion\(raw,/, "editing an excluded folder skips its rules");
 });
+
+test("Auto-Backup's Summary has an Excluded row while there is an exclusion, and estimates leave exclusions out", () => {
+  const row = slice("src/tool/auto-backup.ts", "function refreshExcludedSummary(", "\n}");
+  assert.match(row, /section\.style\.display = config\.exclusions\.length > 0 \? "" : "none"/, "the Excluded row shows with no exclusions, or never");
+  // Only what is really left out: inside a source, and not inside another
+  // exclusion that already counts it.
+  const effective = slice("src/tool/auto-backup.ts", "function effectiveExclusions(", "\n}");
+  assert.match(effective, /insideASource\(ex, config\.sources\)/, "an exclusion outside every source is counted as left out");
+  assert.match(effective, /isInsideFolder\(ex, other\)/, "an exclusion inside another is counted twice");
+  assert.match(slice("src/tool/auto-backup.ts", "function refreshSummary(", "\n}"), /refreshExcludedSummary\(\);/, "the Excluded row does not follow the size scans");
+  // The confirm's no-estimate fallback is sources minus exclusions.
+  const confirm = slice("src/tool/auto-backup.ts", "async function openRunConfirmModal(", "\n}");
+  assert.match(confirm, /totalSourceFiles - \(excludedTotals\?\.files \?\? 0\)/, "the confirm's fallback counts excluded files");
+  assert.match(confirm, /totalSourceBytes - \(excludedTotals\?\.bytes \?\? 0\)/, "the confirm's fallback counts excluded bytes");
+});

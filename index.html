@@ -2147,6 +2147,30 @@
 
             </div>
 
+            <!-- Excluded: what the Excluded Folders leave out of the sources
+                 above. Only while there is an exclusion. -->
+            <div id="ab-excluded-summary" style="display:none;">
+              <span class="ab-summary-subtitle">Excluded</span>
+              <div class="ab-summary-grid">
+
+                <div class="ab-summary-cell">
+                  <span class="ab-summary-label">Total Excluded Files</span>
+                  <span id="ab-excl-files" class="ab-summary-value">—</span>
+                </div>
+
+                <div class="ab-summary-cell">
+                  <span class="ab-summary-label">Total Excluded Dirs</span>
+                  <span id="ab-excl-dirs" class="ab-summary-value">—</span>
+                </div>
+
+                <div class="ab-summary-cell">
+                  <span class="ab-summary-label">Total Excluded Size</span>
+                  <span id="ab-excl-size" class="ab-summary-value">—</span>
+                </div>
+
+              </div>
+            </div>
+
             <!-- Next Backup: exact workload if a backup ran right now, from a
                  robocopy /L (list-only) scan of every source×destination pair -->
             <span class="ab-summary-subtitle">Next Backup: If Run Now
