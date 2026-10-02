@@ -90,8 +90,13 @@ test("Toggle View can be kept in the menu while the sidebar is hidden, as its ow
   assert.match(slice("src/core/shell.ts", "function keptForImmersive(", "\n}"), /id === "view" && settings\.globalMenuKeepViewInImmersive && isImmersive\(\)/, "the override ignores its switch or the view mode");
   assert.match(shell, /globalMenuKeepViewInImmersive: merged\.globalMenuKeepViewInImmersive !== false/, "the switch is not read back on load, or defaults off");
   const edit = read("src/core/menu-edit.ts");
-  assert.match(slice("src/core/menu-edit.ts", "function render(): void {", "\n}"), /keepViewToggle\.checked = settings\.globalMenuKeepViewInImmersive/, "the switch reverts when the editor reopens");
+  assert.match(slice("src/core/menu-edit.ts", "function render(): void {", "\n}"), /keepViewToggle\.checked = keepOn;/, "the switch reverts when the editor reopens");
   assert.match(edit, /keepViewToggle\.addEventListener\("change"/, "the switch changes nothing");
+  // Locked On while Toggle View is shown, without touching the stored choice.
+  const render = slice("src/core/menu-edit.ts", "function render(): void {", "\n}");
+  assert.match(render, /keepViewToggle\.disabled = viewShown;/, "the switch can be changed while Toggle View is shown");
+  assert.match(render, /const keepOn = viewShown \|\| settings\.globalMenuKeepViewInImmersive;/, "the locked switch does not read On");
+  assert.doesNotMatch(render, /settings\.globalMenuKeepViewInImmersive = /, "drawing the switch overwrites the stored choice");
 });
 
 test("the editor lists hidden rows in their own group, like Edit Home/Sidebar", () => {

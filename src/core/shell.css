@@ -2613,6 +2613,15 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
   gap: 10px;
 }
 
+/* A setting with nothing to decide right now: grayed and not clickable. */
+.global-menu-edit-locked {
+  opacity: 0.5;
+}
+
+.global-menu-edit-locked .toggle-switch {
+  cursor: not-allowed;
+}
+
 /* The tool a quick action comes from, as a small pill beside its eye. */
 .global-menu-edit-tool {
   flex-shrink: 0;

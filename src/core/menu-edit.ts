@@ -54,6 +54,7 @@ const hiddenSectionEl = document.getElementById("globalMenuEditHiddenSection")!;
 const sortSelect = document.getElementById("globalMenuSortSelect") as HTMLSelectElement;
 const keepViewToggle = document.getElementById("globalMenuKeepViewToggle") as HTMLInputElement;
 const keepViewLabel = document.getElementById("globalMenuKeepViewLabel")!;
+const keepViewRow = keepViewToggle.closest<HTMLElement>(".settings-row")!;
 const badge = document.getElementById("globalMenuBadge")!;
 
 /** The rows in the order the menu draws them. */
@@ -213,8 +214,17 @@ function commitOrderFromDom(): void {
    their own underneath, the way Edit Home/Sidebar splits them. A hidden row
    has no place in the menu, so it has no order to drag. */
 function render(): void {
-  keepViewToggle.checked = settings.globalMenuKeepViewInImmersive;
-  keepViewLabel.textContent = settings.globalMenuKeepViewInImmersive ? "On" : "Off";
+  /* The switch only has something to decide while Toggle View is hidden. While
+     it is shown, it is in the menu in every view anyway, so the row reads On
+     and is locked. The stored choice is left as it is, and comes back the
+     moment Toggle View is hidden. */
+  const viewShown = settings.globalMenuItems.find((it) => it.id === "view")?.shown ?? true;
+  const keepOn = viewShown || settings.globalMenuKeepViewInImmersive;
+  keepViewToggle.checked = keepOn;
+  keepViewToggle.disabled = viewShown;
+  keepViewLabel.textContent = keepOn ? "On" : "Off";
+  keepViewRow.classList.toggle("global-menu-edit-locked", viewShown);
+  keepViewRow.title = viewShown ? "Toggle View is shown, so it is in the menu in every view already." : "";
   const rows = orderedRows();
   const shown = rows.filter((it) => it.shown);
   const hidden = rows.filter((it) => !it.shown);
@@ -265,6 +275,8 @@ document.getElementById("globalMenuUnhideAllBtn")!.addEventListener("click", () 
 });
 
 keepViewToggle.addEventListener("change", () => {
+  // Locked while Toggle View is shown, so this is only ever a real choice.
+  if (keepViewToggle.disabled) return;
   settings.globalMenuKeepViewInImmersive = keepViewToggle.checked;
   saveSettings();
   render();
