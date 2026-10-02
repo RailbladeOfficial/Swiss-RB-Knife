@@ -119,6 +119,15 @@ function buildRow(item: GlobalMenuItemState): HTMLElement {
     row.appendChild(note);
   }
 
+  // Which tool a quick action belongs to, beside the switch for it. Here
+  // only: in the menu itself the row's own words are enough.
+  if (def.tool) {
+    const badge = document.createElement("span");
+    badge.className = "global-menu-edit-tool";
+    badge.textContent = toolLabel(def.tool);
+    row.appendChild(badge);
+  }
+
   const eye = document.createElement("button");
   eye.className = item.shown ? "sidebar-edit-visibility-btn" : "sidebar-edit-visibility-btn is-hidden";
   eye.innerHTML = item.shown ? EYE_SHOWN_SVG : EYE_HIDDEN_SVG;

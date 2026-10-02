@@ -77,6 +77,13 @@ test("every row does something, and a tool's row needs its tool", () => {
   assert.match(shell, /globalMenuItems: normalizeGlobalMenu\(merged\.globalMenuItems\)/, "the stored rows are not read back on load");
 });
 
+test("a quick action's row in the editor names its tool, and the menu does not", () => {
+  const row = slice("src/core/menu-edit.ts", "function buildRow(", "\n}");
+  assert.match(row, /if \(def\.tool\) \{[\s\S]*?badge\.textContent = toolLabel\(def\.tool\)/, "a tool's row does not say which tool");
+  assert.ok(row.indexOf("global-menu-edit-tool") < row.indexOf("const eye ="), "the tool badge is not just before the eye");
+  assert.doesNotMatch(slice("src/core/shell.ts", "function appMenuItems(", "\n}"), /toolLabel|ALL_TOOLS/, "the menu itself names the tool");
+});
+
 test("the editor lists hidden rows in their own group, like Edit Home/Sidebar", () => {
   const render = slice("src/core/menu-edit.ts", "function render(): void {", "\n}");
   assert.match(render, /listEl\.replaceChildren\(\.\.\.shown\.map\(buildRow\)\)/, "hidden rows are mixed into the shown list");

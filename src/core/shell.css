@@ -2613,6 +2613,17 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
   gap: 10px;
 }
 
+/* The tool a quick action comes from, as a small pill beside its eye. */
+.global-menu-edit-tool {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
 /* "Budget is turned off", on a row whose tool is hidden. */
 .global-menu-edit-note {
   font-size: 0.72rem;
