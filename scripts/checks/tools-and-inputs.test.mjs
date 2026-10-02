@@ -1281,3 +1281,14 @@ test("Auto-Backup's checklist keeps its ticks until a backup starts, and Continu
   assert.ok(html.indexOf('id="abPreBackupCancelBtn"') < html.indexOf('id="abPreBackupContinueBtn"'), "Continue comes before Not Yet");
   assert.match(read("src/modal/modal.css"), /\.exit-modal-actions button:disabled \{[^}]*opacity/, "a disabled Continue looks like any other button");
 });
+
+test("Auto-Backup's excluded folders edit and show their size like source folders do", () => {
+  const rows = slice("src/tool/auto-backup.ts", "function renderExcludeList(", "\n}");
+  assert.match(rows, /addEventListener\("dblclick", \(\) => makePathEditable\(label, "exclusions", i\)\)/, "an excluded folder cannot be double-clicked to edit");
+  assert.match(rows, /label: "Edit Path"/, "an excluded folder's menu has no Edit Path");
+  assert.match(rows, /sizeTag\.className = "ab-list-size"/, "an excluded folder shows no size");
+  assert.match(rows, /row\.dataset\.path = path/, "an excluded folder's size never fills in once fetched");
+  assert.match(slice("src/tool/auto-backup.ts", "function updateSizeTagForPath(", "\n}"), /\[sourceList, excludeList\]/, "a fetched size only reaches source rows");
+  // An edit is held to the same rules as an add: inside a source, not a duplicate.
+  assert.match(slice("src/tool/auto-backup.ts", "function makePathEditable(", "\n}"), /checkExclusion\(raw,/, "editing an excluded folder skips its rules");
+});

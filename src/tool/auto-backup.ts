@@ -686,13 +686,15 @@ async function fetchAndCacheSize(path: string): Promise<void> {
  * its path in a data attribute so we can find it cheaply.
  */
 function updateSizeTagForPath(path: string, bytes: number | null): void {
-  const rows = sourceList?.querySelectorAll<HTMLElement>(".ab-list-row[data-path]");
-  if (!rows) return;
-  for (const row of rows) {
-    if (row.dataset.path === path) {
+  // Sources and excluded folders both show a size, and a path can be in only
+  // one of them, so every match in either list is updated.
+  for (const list of [sourceList, excludeList]) {
+    const rows = list?.querySelectorAll<HTMLElement>(".ab-list-row[data-path]");
+    if (!rows) continue;
+    for (const row of rows) {
+      if (row.dataset.path !== path) continue;
       const tag = row.querySelector<HTMLElement>(".ab-list-size");
       if (tag) tag.textContent = bytes === null ? "…" : formatBytes(bytes);
-      break;
     }
   }
 }
@@ -1205,11 +1207,15 @@ function renderExcludeList(): void {
 
   config.exclusions.forEach((path, i) => {
     const row = document.createElement("div");
-    row.className = "ab-list-row";
+    row.className    = "ab-list-row";
+    row.dataset.path = path; // for updateSizeTagForPath
+    row.title        = "Double-click path to edit";
 
     const label = document.createElement("span");
     label.className   = "ab-list-path";
     label.textContent = path;
+    label.title       = "Double-click to edit";
+    label.addEventListener("dblclick", () => makePathEditable(label, "exclusions", i));
     row.appendChild(label);
 
     if (!insideASource(path, config.sources)) {
@@ -1219,6 +1225,15 @@ function renderExcludeList(): void {
       badge.textContent = "Not inside a source";
       row.appendChild(badge);
     }
+
+    // What leaving it out saves, the same figure a source row shows for what
+    // it holds. Shared cache, so a folder that is both is looked up once.
+    const sizeTag = document.createElement("span");
+    sizeTag.className = "ab-list-size";
+    const cached = sizeCache.get(path);
+    sizeTag.textContent = (cached === null || cached === undefined) ? "…" : formatBytes(cached);
+    row.appendChild(sizeTag);
+    if (!sizeCache.has(path)) void fetchAndCacheSize(path);
 
     const browseBtn = document.createElement("button");
     browseBtn.className   = "ab-list-browse modal-cancel-btn";
@@ -1250,6 +1265,11 @@ function renderExcludeList(): void {
     row.appendChild(removeBtn);
 
     attachMenu(row, () => [
+      {
+        label: "Edit Path",
+        disabled: backupRunning,
+        onClick: () => makePathEditable(label, "exclusions", i),
+      },
       {
         label: "Browse to Replace…",
         disabled: backupRunning,
@@ -1311,7 +1331,7 @@ async function copyPath(path: string): Promise<void> {
 
 function makePathEditable(
   span: HTMLElement,
-  listKey: "sources" | "destinations",
+  listKey: "sources" | "destinations" | "exclusions",
   index: number,
 ): void {
   if (backupRunning) return; // locked during backup
@@ -1330,6 +1350,20 @@ function makePathEditable(
   function commit(): void {
     const raw = input.value.trim();
     if (!raw || raw === original) { cancel(); return; }
+
+    // An exclusion is held to its own two rules, which include this one.
+    if (listKey === "exclusions") {
+      if (!checkExclusion(raw, config.exclusions.filter((_, i) => i !== index))) {
+        cancel();
+        return;
+      }
+      config.exclusions[index] = raw;
+      renderExcludeList();
+      saveConfig();
+      if (!sizeCache.has(raw)) void fetchAndCacheSize(raw);
+      flash("Excluded folder updated", "success");
+      return;
+    }
 
     const isDupe = config[listKey].some((p, i) => i !== index && p.toLowerCase() === raw.toLowerCase());
     if (isDupe) {
@@ -1358,6 +1392,7 @@ function makePathEditable(
 
   function cancel(): void {
     if (listKey === "sources") renderSourceList();
+    else if (listKey === "exclusions") renderExcludeList();
     else renderDestList();
   }
 
