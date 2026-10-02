@@ -2556,6 +2556,43 @@ export function closeTagSearch(): void {
 }
 
 export function wireTagSearch(input: HTMLInputElement, spec: TagPickSpec): void {
+  wirePickSearch(input, tagPick(spec));
+}
+
+/**
+ * One row of a pick search: something that is on or off. Tags are the first
+ * caller; the filter bar's Priority and Effort pickers are the others, where a
+ * level is a row with no category heading over it.
+ */
+export interface PickRow {
+  id: string;
+  name: string;
+  color: string | null;
+  /** A small trailing word, for a row that is reachable but not offered anew
+   *  ("retired"). */
+  badge?: string;
+}
+
+export interface PickGroup {
+  /** Null for a list with no headings. */
+  head: string | null;
+  rows: PickRow[];
+}
+
+/** The generic half of a pick search. `groups` is asked what to show each time
+ *  the list is drawn, with the typed text already trimmed and lowercased. */
+export interface SearchPick {
+  groups: (needle: string) => PickGroup[];
+  has: (id: string) => boolean;
+  toggle: (id: string) => void;
+  after: () => HTMLInputElement | null;
+  create?: (name: string) => void;
+  /** Whether a typed name already exists, which leaves out the Create row. */
+  exists?: (name: string) => boolean;
+  emptyText: string;
+}
+
+export function wirePickSearch(input: HTMLInputElement, spec: SearchPick): void {
   const open = (): void => openTagSearch(input, spec);
   input.addEventListener("focus", open);
   input.addEventListener("click", open);
@@ -2605,11 +2642,53 @@ function moveTagSearchCursor(delta: number): void {
   rows[next].scrollIntoView({ block: "nearest" });
 }
 
-function openTagSearch(input: HTMLInputElement, spec: TagPickSpec): void {
+/** A tag spec as the generic picker reads it: one group per category, in rank
+ *  order, holding the tags that may be offered and match the typed text. */
+function tagPick(spec: TagPickSpec): SearchPick {
   const board = spec.board;
+  return {
+    groups: (needle) => {
+      const groups: PickGroup[] = [];
+      for (const category of board.tagCategories) {
+        /* A retired tag stays reachable for a card that already carries it (so
+           it can be taken off) and is not offered to one that does not. Same
+           rule the drill-down menu follows. */
+        const catTags = board.tags.filter(
+          (t) =>
+            t.categoryId === category.id &&
+            (t.status === "active" || spec.has(t.id)) &&
+            (spec.offer === undefined || spec.offer(t) || spec.has(t.id)) &&
+            (!needle ||
+              t.name.toLowerCase().includes(needle) ||
+              category.name.toLowerCase().includes(needle)),
+        );
+        if (catTags.length === 0) continue;
+        groups.push({
+          head: category.name,
+          rows: catTags.map((tag) => ({
+            id: tag.id,
+            name: tag.name,
+            color: tagColor(tag, board.tagCategories),
+            badge: tag.status === "retired" ? "retired" : undefined,
+          })),
+        });
+      }
+      return groups;
+    },
+    has: spec.has,
+    toggle: (id) => {
+      const tag = board.tags.find((t) => t.id === id);
+      if (tag) spec.toggle(tag);
+    },
+    after: spec.after,
+    create: spec.create,
+    exists: (name) => board.tags.some((t) => t.name.toLowerCase() === name.toLowerCase()),
+    emptyText: spec.emptyText ?? "This board has no tags yet.",
+  };
+}
 
+function openTagSearch(input: HTMLInputElement, spec: SearchPick): void {
   const needle = input.value.trim().toLowerCase();
-  const categories = board.tagCategories;
 
   // Rebuilt rather than filtered in place, so a tag added, retired or renamed
   // while this is open is right the next keystroke.
@@ -2621,31 +2700,21 @@ function openTagSearch(input: HTMLInputElement, spec: TagPickSpec): void {
   tagSearchPanel = panel;
 
   let matches = 0;
-  for (const category of categories) {
-    /* A retired tag stays reachable for a card that already carries it (so it
-       can be taken off) and is not offered to one that does not. Same rule the
-       drill-down menu follows. */
-    const catTags = board.tags.filter(
-      (t) =>
-        t.categoryId === category.id &&
-        (t.status === "active" || spec.has(t.id)) &&
-        (spec.offer === undefined || spec.offer(t) || spec.has(t.id)) &&
-        (!needle ||
-          t.name.toLowerCase().includes(needle) ||
-          category.name.toLowerCase().includes(needle)),
-    );
-    if (catTags.length === 0) continue;
+  for (const pickGroup of spec.groups(needle)) {
+    if (pickGroup.rows.length === 0) continue;
 
     const group = document.createElement("div");
     group.className = "kb-tag-dd-group";
-    const head = document.createElement("span");
-    head.className = "kb-tag-dd-head";
-    head.textContent = category.name;
-    group.appendChild(head);
+    if (pickGroup.head !== null) {
+      const head = document.createElement("span");
+      head.className = "kb-tag-dd-head";
+      head.textContent = pickGroup.head;
+      group.appendChild(head);
+    }
 
-    for (const tag of catTags) {
+    for (const row of pickGroup.rows) {
       matches += 1;
-      const on = spec.has(tag.id);
+      const on = spec.has(row.id);
       const rowBtn = document.createElement("button");
       rowBtn.type = "button";
       rowBtn.className = "kb-tag-dd-row";
@@ -2653,14 +2722,14 @@ function openTagSearch(input: HTMLInputElement, spec: TagPickSpec): void {
 
       const swatch = document.createElement("span");
       swatch.className = "kb-tag-dd-swatch";
-      const color = tagColor(tag, categories);
+      const color = row.color;
       if (color) swatch.style.background = color;
       else swatch.classList.add("kb-tag-dd-swatch-none");
       rowBtn.appendChild(swatch);
 
       const name = document.createElement("span");
       name.className = "kb-tag-dd-name";
-      name.textContent = tag.name;
+      name.textContent = row.name;
       rowBtn.appendChild(name);
 
       if (on) {
@@ -2669,10 +2738,10 @@ function openTagSearch(input: HTMLInputElement, spec: TagPickSpec): void {
         tick.textContent = "\u2713";
         rowBtn.appendChild(tick);
       }
-      if (tag.status === "retired") {
+      if (row.badge) {
         const badge = document.createElement("span");
         badge.className = "kb-tag-dd-retired";
-        badge.textContent = "retired";
+        badge.textContent = row.badge;
         rowBtn.appendChild(badge);
       }
 
@@ -2681,7 +2750,7 @@ function openTagSearch(input: HTMLInputElement, spec: TagPickSpec): void {
       // stopped there and the input never blurs.
       rowBtn.addEventListener("mousedown", (e) => e.preventDefault());
       rowBtn.addEventListener("click", () => {
-        spec.toggle(tag);
+        spec.toggle(row.id);
         closeTagSearch();
         /* The owner redraws, which replaces the input, so focus goes to the
            new one. Its focus handler puts the list back up with the ticks
@@ -2698,14 +2767,14 @@ function openTagSearch(input: HTMLInputElement, spec: TagPickSpec): void {
   if (matches === 0 && !typed) {
     const empty = document.createElement("span");
     empty.className = "kb-tag-dd-empty";
-    empty.textContent = spec.emptyText ?? "This board has no tags yet.";
+    empty.textContent = spec.emptyText;
     panel.appendChild(empty);
   }
   if (typed && spec.create) {
     /* Offered whether or not something matched: "Bug" matching "Bugfix" is not
        a reason to refuse to make "Bug". An exact name that already exists is
        the one case where it would only produce a rejection, so it is left out. */
-    const exists = board.tags.some((t) => t.name.toLowerCase() === typed.toLowerCase());
+    const exists = spec.exists?.(typed) ?? false;
     if (!exists) {
       const create = document.createElement("button");
       create.type = "button";
