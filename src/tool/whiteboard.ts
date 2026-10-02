@@ -42,10 +42,12 @@
    vanish on a black board. A theme change redraws the ink in the new palette.
 
    Rust commands used: save_tool_file / load_tool_file (toolId "whiteboard",
-   kinds "data" and "settings"), through core/tool-store.ts, and
-   list_tool_backups / read_tool_backup through core/tool-backups.ts.
+   kinds "data" and "settings"), through core/tool-store.ts,
+   list_tool_backups / read_tool_backup through core/tool-backups.ts, and
+   save_png_as for Save as PNG.
 ============================================================================= */
 
+import { invoke } from "@tauri-apps/api/core";
 import { devError } from "../core/dev-log";
 import { newId } from "../core/ids";
 import { fileTimestamp } from "../core/timestamp";
@@ -65,6 +67,7 @@ import {
   isToolVisible,
   navigateToTool,
   flushOnQuit,
+  shortPath,
 } from "../core/shell";
 import {
   addCardsFromElsewhere,
@@ -479,6 +482,7 @@ let overviewBtn: HTMLButtonElement;
 let undoBtn: HTMLButtonElement;
 let redoBtn: HTMLButtonElement;
 let sendOpenBtn: HTMLButtonElement;
+let savePngBtn: HTMLButtonElement;
 let clearBtn: HTMLButtonElement;
 let colorBtn: HTMLButtonElement;
 let colorChip: HTMLElement;
@@ -2171,6 +2175,33 @@ function renderArea(area: Area, includeText: boolean, maxWidth?: number): HTMLCa
   return out;
 }
 
+/**
+ * Saves the selection, or everything on the board, as a PNG wherever the user
+ * picks. The same picture Send to Kanban's Image tab makes, with the text
+ * boxes in it, at full size rather than preview size.
+ *
+ * The Save dialog is opened by the back end, which is what lets it write
+ * there at all (see save_png_as in lib.rs).
+ */
+async function savePng(which: ImageArea): Promise<void> {
+  endEditing();
+  const area = which === "selection" && selection ? selection : contentArea(true);
+  if (!area) return;
+  const png = renderArea(area, true).toDataURL("image/png").split(",")[1] ?? "";
+  try {
+    const path = await invoke<string | null>("save_png_as", {
+      title: which === "selection" ? "Save Selection as PNG" : "Save Whiteboard as PNG",
+      filename: `whiteboard-${fileTimestamp()}.png`,
+      dataBase64: png,
+    });
+    // Null is a canceled dialog, which is not a failure and says nothing.
+    if (path) flash(`Image saved to ${shortPath(path)}`, "success");
+  } catch (err) {
+    devError("Whiteboard PNG save failed", err);
+    flash(`Couldn't save the image: ${String(err)}`, "error", 8000);
+  }
+}
+
 function drawNoteText(c: CanvasRenderingContext2D, note: TextNote): void {
   const el = noteEls.get(note.id);
   if (!el) return;
@@ -2926,6 +2957,10 @@ function updateChrome(): void {
   redoBtn.disabled = !editingId && redoStack.length === 0;
   clearBtn.disabled = isEmpty();
   sendOpenBtn.disabled = isEmpty() || !kanbanOn();
+  savePngBtn.disabled = isEmpty();
+  savePngBtn.title = selection
+    ? "Save the selected area as a PNG file"
+    : "Save everything on the whiteboard as a PNG file";
   sendOpenBtn.title = kanbanOn() ? "Send to Kanban (K)" : "The Kanban module is turned off";
   noticeWrap.style.display = blocked ? "" : "none";
 }
@@ -3859,6 +3894,8 @@ function surfaceMenu(e: MouseEvent): MenuItem[] | null {
           { label: "Send Selection to Kanban…", disabled: !selection, onClick: () => openSend("image") },
         ]
       : []),
+    { label: "Save as PNG…", disabled: isEmpty(), onClick: () => void savePng("board") },
+    { label: "Save Selection as PNG…", disabled: !selection, onClick: () => void savePng("selection") },
     { label: "Clear Whiteboard…", danger: true, disabled: isEmpty(), onClick: requestClear },
     // A menu on a background carries the app-wide rows, or it has removed them.
     { separator: true },
@@ -3978,6 +4015,7 @@ export function initWhiteboard(): void {
   undoBtn = document.getElementById("wbUndoBtn") as HTMLButtonElement;
   redoBtn = document.getElementById("wbRedoBtn") as HTMLButtonElement;
   sendOpenBtn = document.getElementById("wbSendOpenBtn") as HTMLButtonElement;
+  savePngBtn = document.getElementById("wbSavePngBtn") as HTMLButtonElement;
   clearBtn = document.getElementById("wbClearBtn") as HTMLButtonElement;
   colorBtn = document.getElementById("wbColorBtn") as HTMLButtonElement;
   colorChip = document.getElementById("wbColorChip")!;
@@ -4073,6 +4111,9 @@ export function initWhiteboard(): void {
   undoBtn.addEventListener("click", () => (editingId ? document.execCommand("undo") : undo()));
   redoBtn.addEventListener("click", () => (editingId ? document.execCommand("redo") : redo()));
   sendOpenBtn.addEventListener("click", () => openSend());
+  // The button follows the selection: the area if there is one, the board if
+  // not. The menu offers both by name.
+  savePngBtn.addEventListener("click", () => void savePng(selection ? "selection" : "board"));
   document.getElementById("wbZoomOutBtn")!.addEventListener("click", () => stepZoom(-1));
   document.getElementById("wbZoomInBtn")!.addEventListener("click", () => stepZoom(1));
   zoomLabel.addEventListener("click", () => {

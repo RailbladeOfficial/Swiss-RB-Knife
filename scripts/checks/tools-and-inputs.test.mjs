@@ -405,6 +405,7 @@ const DELIBERATE = new Map([
   ["src-tauri/src/lib.rs:atomic_write", "this IS the mechanism"],
   ["src-tauri/src/lib.rs:atomic_copy", "this IS the mechanism"],
   ["src-tauri/src/lib.rs:snapshot_group", "a torn .bak costs one bucket and is not a torn data file; routing it through the atomic helper would mean snapshotting a snapshot"],
+  ["src-tauri/src/lib.rs:save_png_as", "writes a .tmp-<pid> name beside a destination that came from a save dialog this process opened, then renames it into place, the same as export_app_data. Nothing under the data folder"],
   ["src-tauri/src/tools/kanban.rs:retire_attachment", "documented: if the copy fails it deletes anyway, on the reasoning that an undeletable card is worse than an unrecoverable file"],
   ["src-tauri/src/data_archive.rs:restart_for_import", "a five-byte sentinel in the STAGING folder, not the data folder. It is only ever tested for existence, and a torn one fails the safe way: no marker means no swap, which is the same answer as not having asked for one"],
   ["src-tauri/src/data_archive.rs:write_archive", "writes to the temp name its caller staged (export_app_data builds a .tmp-<pid> beside the destination and renames it into place), and the destination itself came from a save dialog rather than the data folder"],

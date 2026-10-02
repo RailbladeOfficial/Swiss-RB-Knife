@@ -491,6 +491,67 @@ pub(crate) fn base64_decode(text: &str) -> Result<Vec<u8>, String> {
 }
 
 /* =============================================================================
+   SAVE AS
+   -----------------------------------------------------------------------------
+   An image the front end drew, written wherever the user picks. The dialog is
+   opened HERE, never handed in as a path, for the reason export_app_data gives:
+   this process runs as Administrator, and a command that writes bytes to a
+   path the front end names is a write-anywhere command with nothing but a
+   convention in front of it.
+
+   Staged under a ".tmp-<pid>" name beside the destination and renamed at the
+   end, the same as the data export, so a write cut short never leaves a file
+   under the name that was asked for.
+============================================================================= */
+
+/// Asks where to save a PNG and writes it there. `Ok(None)` means the dialog
+/// was canceled, which is not an error.
+///
+/// `(async)` puts this on a worker thread: the blocking dialog must not run on
+/// the main thread.
+#[tauri::command(async)]
+fn save_png_as(
+    app: tauri::AppHandle,
+    title: String,
+    filename: String,
+    data_base64: String,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let suggested = sanitize_filename(&filename)?;
+    let bytes = base64_decode(&data_base64)
+        .map_err(|_| "Malformed data: the image could not be written.".to_string())?;
+
+    let picked = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(suggested)
+        .add_filter("PNG image", &["png"])
+        .blocking_save_file();
+    let Some(dest) = picked.and_then(|p| p.as_path().map(|p| p.to_path_buf())) else {
+        return Ok(None);
+    };
+
+    let staging = dest.with_extension(format!("tmp-{}", std::process::id()));
+    fs::write(&staging, &bytes).map_err(|e| {
+        let _ = fs::remove_file(&staging);
+        format!("could not write the image: {e}")
+    })?;
+    if dest.exists() {
+        fs::remove_file(&dest).map_err(|e| {
+            let _ = fs::remove_file(&staging);
+            format!("could not replace that file: {e}")
+        })?;
+    }
+    fs::rename(&staging, &dest).map_err(|e| {
+        let _ = fs::remove_file(&staging);
+        format!("could not finish writing the image: {e}")
+    })?;
+    Ok(Some(dest.to_string_lossy().to_string()))
+}
+
+/* =============================================================================
    SAFE FILE WRITES
 ============================================================================= */
 
@@ -1872,6 +1933,8 @@ pub fn run() {
             tools::budget::budget_enable_encryption,
             tools::budget::budget_disable_encryption,
             tools::budget::budget_set_session_unlock,
+            // An image a tool drew, saved where the user picks.
+            save_png_as,
             // Whole-folder export and import (see data_archive.rs).
             data_archive::app_data_summary,
             data_archive::export_app_data,
