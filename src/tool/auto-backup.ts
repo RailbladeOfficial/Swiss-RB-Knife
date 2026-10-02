@@ -79,6 +79,12 @@ interface BackupConfig {
   reminderMonthDays: number[];
   /** true = Aggressive (a modal on next launch), false = Gentle (a toast). */
   reminderAggressive: boolean;
+  /** Shows `preBackupText` after Run Backup, before the confirm. */
+  preBackupEnabled: boolean;
+  /** "note" shows the text as written; "checklist" makes each line a box to
+   *  tick, and Continue waits for all of them. */
+  preBackupMode: "note" | "checklist";
+  preBackupText: string;
   /** ISO timestamp of the last backup run that completed (success === true,
    *  regardless of skipped files), null if none has ever completed. Reset
    *  by every completed run, whichever sources/destinations/preset it used;
@@ -226,6 +232,9 @@ let config: BackupConfig = {
   reminderDays: 7,
   reminderMonthDays: [1],
   reminderAggressive: false, // Gentle by default
+  preBackupEnabled: false,
+  preBackupMode: "checklist",
+  preBackupText: "",
   lastBackupCompletedAt: null,
 };
 
@@ -404,6 +413,11 @@ let setupReminderMonthDaysRow: HTMLElement;
 let setupReminderMonthDaysInput: HTMLInputElement;
 let setupReminderModeToggle: HTMLInputElement;
 let setupReminderModeLabel: HTMLElement;
+let setupPreBackupToggle: HTMLInputElement;
+let setupPreBackupLabel: HTMLElement;
+let setupPreBackupSubsettings: HTMLElement;
+let setupPreBackupModeSelect: HTMLSelectElement;
+let setupPreBackupText: HTMLTextAreaElement;
 
 /* Disclaimer face */
 let faceDisclaimer: HTMLElement;
@@ -415,6 +429,7 @@ let headerNav: HTMLElement;
 
 /* Run-confirmation modal */
 let runConfirmModal: Modal; // initialized in initRunConfirmModal
+let preBackupModal: Modal; // initialized in initPreBackupModal
 let confirmFilesEl: HTMLElement;
 let confirmSizeEl: HTMLElement;
 let confirmDrivesEl: HTMLElement;
@@ -496,6 +511,9 @@ async function loadConfig(): Promise<void> {
     // the UI has no way to produce, so treat it as unset.
     if (config.reminderMonthDays.length === 0) config.reminderMonthDays = [1];
     config.reminderAggressive = parsed?.reminderAggressive === true;
+    config.preBackupEnabled = parsed?.preBackupEnabled === true;
+    config.preBackupMode = parsed?.preBackupMode === "note" ? "note" : "checklist";
+    config.preBackupText = typeof parsed?.preBackupText === "string" ? parsed.preBackupText : "";
     config.lastBackupCompletedAt =
       typeof parsed?.lastBackupCompletedAt === "string"
         ? parsed.lastBackupCompletedAt
@@ -2001,10 +2019,88 @@ async function startBackup(): Promise<void> {
     return;
   }
 
+  // The note from Setup comes first, and its Continue is what opens the
+  // confirm. After validation, so a run that was always going to be refused
+  // says so before anyone ticks through a list for it.
+  if (preBackupWanted()) {
+    openPreBackupModal();
+    return;
+  }
+
   // Everything below is gated behind an explicit confirmation, /MIR can
   // delete files in the destinations, so a stray click on Run must never
   // start a backup by itself.
   await openRunConfirmModal();
+}
+
+/* =============================================================================
+   BEFORE YOU BACK UP
+   -----------------------------------------------------------------------------
+   The note or checklist written in Setup. A checklist is the stricter of the
+   two on purpose: Continue stays off until every line is ticked, which is the
+   difference between being reminded and having checked. Ticks are never kept,
+   so every run starts with an empty list.
+============================================================================= */
+
+/** Whether there is a note to show. Switched on with nothing written is the
+ *  same as switched off, rather than an empty modal to click past. */
+function preBackupWanted(): boolean {
+  return config.preBackupEnabled && config.preBackupText.trim() !== "";
+}
+
+function preBackupItems(): string[] {
+  return config.preBackupText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+}
+
+function openPreBackupModal(): void {
+  const note = document.getElementById("ab-prebackup-note")!;
+  const list = document.getElementById("ab-prebackup-list")!;
+  const continueBtn = document.getElementById("abPreBackupContinueBtn") as HTMLButtonElement;
+  list.replaceChildren();
+
+  if (config.preBackupMode === "note") {
+    note.textContent = config.preBackupText.trim();
+    note.style.display = "";
+    list.style.display = "none";
+    continueBtn.disabled = false;
+  } else {
+    note.style.display = "none";
+    list.style.display = "";
+    const boxes: HTMLInputElement[] = [];
+    const sync = (): void => {
+      continueBtn.disabled = !boxes.every((b) => b.checked);
+    };
+    for (const item of preBackupItems()) {
+      const row = document.createElement("label");
+      row.className = "ab-prebackup-item";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.addEventListener("change", sync);
+      boxes.push(box);
+      const text = document.createElement("span");
+      text.textContent = item;
+      row.append(box, text);
+      list.appendChild(row);
+    }
+    sync();
+  }
+  preBackupModal.open();
+}
+
+function initPreBackupModal(): void {
+  preBackupModal = new Modal(document.getElementById("abPreBackupBackdrop")!);
+  // Closing is the same as Not Yet: nothing has started.
+  document.getElementById("abPreBackupClose")!
+    .addEventListener("click", () => preBackupModal.close());
+  document.getElementById("abPreBackupCancelBtn")!
+    .addEventListener("click", () => preBackupModal.close());
+  document.getElementById("abPreBackupContinueBtn")!.addEventListener("click", () => {
+    preBackupModal.close();
+    void openRunConfirmModal();
+  });
 }
 
 /** Fills the confirmation modal's dynamic text and opens it. */
@@ -2303,6 +2399,16 @@ function renderSetupReminderSchedule(): void {
   setupReminderMonthDaysInput.value = config.reminderMonthDays.join(", ");
 }
 
+/** Restores the Before a Backup row from config, every time Setup opens. */
+function renderSetupPreBackup(): void {
+  setupPreBackupToggle.checked = config.preBackupEnabled;
+  setupPreBackupLabel.textContent = config.preBackupEnabled ? "On" : "Off";
+  setupPreBackupModeSelect.value = config.preBackupMode;
+  setupPreBackupText.value = config.preBackupText;
+  // Room for the Show As row and the text box.
+  setupPreBackupSubsettings.style.maxHeight = config.preBackupEnabled ? "260px" : "0";
+}
+
 /** Syncs the Aggressive/Gentle mode toggle + label to config.reminderAggressive. */
 function renderSetupReminderMode(): void {
   setupReminderModeToggle.checked = config.reminderAggressive;
@@ -2324,6 +2430,11 @@ function initSetupModal(): void {
   setupReminderMonthDaysInput  = document.getElementById("ab-setup-reminder-monthdays") as HTMLInputElement;
   setupReminderModeToggle  = document.getElementById("ab-setup-reminder-mode-toggle") as HTMLInputElement;
   setupReminderModeLabel   = document.getElementById("ab-setup-reminder-mode-label")!;
+  setupPreBackupToggle      = document.getElementById("ab-setup-prebackup-toggle") as HTMLInputElement;
+  setupPreBackupLabel       = document.getElementById("ab-setup-prebackup-label")!;
+  setupPreBackupSubsettings = document.getElementById("ab-setup-prebackup-subsettings")!;
+  setupPreBackupModeSelect  = document.getElementById("ab-setup-prebackup-mode") as HTMLSelectElement;
+  setupPreBackupText        = document.getElementById("ab-setup-prebackup-text") as HTMLTextAreaElement;
 
   const setupModalEl = document.getElementById("abSetupModal")!;
 
@@ -2333,6 +2444,7 @@ function initSetupModal(): void {
       renderSetupReminderToggle();
       renderSetupReminderMode();
       renderSetupReminderSchedule();
+      renderSetupPreBackup();
       // No tabs here, so the list is read on open. It is a directory listing
       // of at most thirty folders.
       void refreshAbBackups();
@@ -2356,6 +2468,22 @@ function initSetupModal(): void {
     // Turning reminders off has to drop the pulse/notice with them, and turning
     // them on when a backup is already overdue should light them immediately.
     refreshBackupDueUI();
+  });
+
+  setupPreBackupToggle.addEventListener("change", () => {
+    config.preBackupEnabled = setupPreBackupToggle.checked;
+    saveConfig();
+    renderSetupPreBackup();
+  });
+  setupPreBackupModeSelect.addEventListener("change", () => {
+    config.preBackupMode = setupPreBackupModeSelect.value === "note" ? "note" : "checklist";
+    saveConfig();
+  });
+  // On change (leaving the box), not per keystroke: a save here also nudges
+  // the estimate, and a scan should not restart for every letter of a note.
+  setupPreBackupText.addEventListener("change", () => {
+    config.preBackupText = setupPreBackupText.value;
+    saveConfig();
   });
 
   setupReminderScheduleSelect.addEventListener("change", () => {
@@ -3131,6 +3259,7 @@ export async function initAutoBackup(): Promise<void> {
   initPresetsModal();
   initSetupModal();
   initRunConfirmModal();
+  initPreBackupModal();
   initSkippedFilesModal();
   initSpeedInfoModal();
   initDirsInfoModal();

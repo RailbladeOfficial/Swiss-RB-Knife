@@ -6794,6 +6794,36 @@
           </div>
         </div>
 
+        <!-- BEFORE A BACKUP
+             A note, or a list to tick through, shown after Run Backup and
+             before the confirm. Written here once, read every run. -->
+        <div class="settings-row">
+          <span class="ab-setup-label-with-info">
+            Show a Note Before Each Backup:
+            <button type="button" class="info-trigger-btn ab-info-btn"
+              data-tooltip="Shows what you write here after Run Backup is pressed, before the confirm. As a checklist, each line is an item, and Continue unlocks once every item is ticked.">ℹ</button>
+          </span>
+          <div class="toggle-with-label">
+            <span id="ab-setup-prebackup-label">Off</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="ab-setup-prebackup-toggle" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div id="ab-setup-prebackup-subsettings" class="subsettings" style="max-height: 0;">
+          <div class="settings-row">
+            <span>Show As:</span>
+            <select id="ab-setup-prebackup-mode" class="settings-select">
+              <option value="note">A note</option>
+              <option value="checklist">A checklist, one item per line</option>
+            </select>
+          </div>
+          <textarea id="ab-setup-prebackup-text" class="ab-prebackup-text" rows="5" spellcheck="true"
+            placeholder="Close the dev app&#10;Plug in the backup drive"></textarea>
+        </div>
+
         <!-- SNAPSHOTS
              Every path in the source and destination lists was typed or
              picked by hand, and the presets name them, so the two are
@@ -6813,6 +6843,33 @@
           <div id="abBackupList" class="tool-backup-list"></div>
         </div>
 
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================
+             AUTO-BACKUP: BEFORE YOU BACK UP
+             The note or checklist from Setup, shown after Run Backup and
+             before the confirm, which replaces it on Continue.
+        ================================================================ -->
+  <div id="abPreBackupBackdrop" class="modal-backdrop" style="display: none;">
+    <div id="abPreBackupModal" class="modal ab-run-confirm-modal">
+      <div class="modal-header">
+        <span>Before You Back Up</span>
+        <button id="abPreBackupClose" class="modal-close-btn modal-header-right" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body exit-modal-body">
+        <p id="ab-prebackup-note" class="ab-prebackup-note"></p>
+        <div id="ab-prebackup-list" class="ab-prebackup-list"></div>
+        <div class="exit-modal-actions">
+          <button id="abPreBackupContinueBtn">Continue</button>
+          <button id="abPreBackupCancelBtn" class="modal-cancel-btn">Not Yet</button>
+        </div>
       </div>
     </div>
   </div>

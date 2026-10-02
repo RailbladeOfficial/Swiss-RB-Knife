@@ -1076,3 +1076,41 @@
 .ab-presets-col-wide {
   grid-column: 1 / -1;
 }
+
+/* =============================================================================
+   BEFORE YOU BACK UP
+============================================================================= */
+
+.ab-prebackup-text {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font-size: 0.82rem;
+  margin-top: 6px;
+}
+
+/* A note keeps the line breaks it was written with. */
+.ab-prebackup-note {
+  white-space: pre-wrap;
+  text-align: left;
+}
+
+.ab-prebackup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  margin-bottom: 4px;
+}
+
+.ab-prebackup-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.ab-prebackup-item input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}

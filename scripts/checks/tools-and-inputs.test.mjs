@@ -1232,3 +1232,20 @@ test("Auto-Backup hands its exclusions to every pass that walks the sources", ()
     assert.match(call, /\.args\(exclude_dir_args\(source, exclusions\)\)/, "a robocopy pass leaves the exclusions out");
   }
 });
+
+test("Auto-Backup's note before a backup comes after validation and before the confirm", () => {
+  const ts = read("src/tool/auto-backup.ts");
+  const start = slice("src/tool/auto-backup.ts", "async function startBackup", "\n}");
+  const validated = start.indexOf('invoke("validate_backup_config"');
+  const note = start.indexOf("openPreBackupModal()");
+  assert.ok(validated !== -1 && note > validated, "the note shows for a run that is about to be refused");
+  assert.ok(note < start.lastIndexOf("openRunConfirmModal()"), "the confirm opens before the note");
+  // Continue is the only way on to the confirm, and a checklist holds it
+  // until every item is ticked.
+  const init = slice("src/tool/auto-backup.ts", "function initPreBackupModal(", "\n}");
+  assert.match(init, /openRunConfirmModal\(\)/, "Continue does not lead to the confirm");
+  assert.match(ts, /continueBtn\.disabled = !boxes\.every\(\(b\) => b\.checked\)/, "a checklist can be continued past unticked");
+  // Every Setup control here is restored when Setup reopens.
+  const onOpen = slice("src/tool/auto-backup.ts", "setupModal = new Modal(", "\n  });");
+  assert.match(onOpen, /renderSetupPreBackup\(\)/, "the note's Setup row reverts on reopen");
+});
