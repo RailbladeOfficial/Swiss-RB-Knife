@@ -1264,3 +1264,20 @@ test("TTS Repeater and Countdown show they are running on their Home cards too",
   assert.match(ring, /removeProperty\("--cd-left"\)/, "the ring's progress outlives the countdown");
   assert.match(read("src/tool/countdown.css"), /\.tool-card\.cd-card-ring::before[\s\S]*?pointer-events: none/, "the ring can catch clicks meant for the card");
 });
+
+test("Auto-Backup's checklist keeps its ticks until a backup starts, and Continue looks locked", () => {
+  const ts = read("src/tool/auto-backup.ts");
+  // Held in memory, not saved: closing the app is the other thing that clears them.
+  assert.match(ts, /const preBackupTicked = new Set<string>\(\);/, "the ticks are not remembered between opens");
+  assert.doesNotMatch(ts, /preBackupTicked[^;\n]*save|saveConfig\([^)]*preBackupTicked/, "the ticks are saved, so they outlive closing the app");
+  assert.match(slice("src/tool/auto-backup.ts", "function openPreBackupModal(", "\n}"), /box\.checked = preBackupTicked\.has\(item\)/, "a reopened checklist starts unticked");
+  const launch = slice("src/tool/auto-backup.ts", "async function launchBackup(", "\n}");
+  const started = launch.indexOf('invoke("run_backup"');
+  const cleared = launch.indexOf("preBackupTicked.clear()");
+  assert.ok(started !== -1 && cleared > started && cleared < launch.indexOf("} catch"), "the ticks are cleared before the backup has started, or a failed start clears them");
+
+  // Not Yet first, Continue second, and a locked Continue looks locked.
+  const html = read("index.html");
+  assert.ok(html.indexOf('id="abPreBackupCancelBtn"') < html.indexOf('id="abPreBackupContinueBtn"'), "Continue comes before Not Yet");
+  assert.match(read("src/modal/modal.css"), /\.exit-modal-actions button:disabled \{[^}]*opacity/, "a disabled Continue looks like any other button");
+});

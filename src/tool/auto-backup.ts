@@ -2038,8 +2038,12 @@ async function startBackup(): Promise<void> {
    -----------------------------------------------------------------------------
    The note or checklist written in Setup. A checklist is the stricter of the
    two on purpose: Continue stays off until every line is ticked, which is the
-   difference between being reminded and having checked. Ticks are never kept,
-   so every run starts with an empty list.
+   difference between being reminded and having checked.
+
+   Ticks are kept until a backup actually starts, so stepping away to do one
+   of the items (Not Yet, go close the dev app, come back) does not cost the
+   ones already done. They are held in memory only, so closing the app clears
+   them too, and the next run starts with an empty list.
 ============================================================================= */
 
 /** Whether there is a note to show. Switched on with nothing written is the
@@ -2047,6 +2051,10 @@ async function startBackup(): Promise<void> {
 function preBackupWanted(): boolean {
   return config.preBackupEnabled && config.preBackupText.trim() !== "";
 }
+
+/** Which checklist lines are ticked, by their text. A line edited in Setup
+ *  is a new line, and starts unticked. */
+const preBackupTicked = new Set<string>();
 
 function preBackupItems(): string[] {
   return config.preBackupText
@@ -2078,7 +2086,12 @@ function openPreBackupModal(): void {
       row.className = "ab-prebackup-item";
       const box = document.createElement("input");
       box.type = "checkbox";
-      box.addEventListener("change", sync);
+      box.checked = preBackupTicked.has(item);
+      box.addEventListener("change", () => {
+        if (box.checked) preBackupTicked.add(item);
+        else preBackupTicked.delete(item);
+        sync();
+      });
       boxes.push(box);
       const text = document.createElement("span");
       text.textContent = item;
@@ -2246,6 +2259,9 @@ async function launchBackup(): Promise<void> {
       exclusions:   config.exclusions,
       showDetails:  config.showDetails,
     });
+    // Started, so the checklist has done its job for this run. A refused
+    // start keeps the ticks: nothing was backed up.
+    preBackupTicked.clear();
   } catch (e) {
     stopElapsedTimer();
     setBackupRunning(false);

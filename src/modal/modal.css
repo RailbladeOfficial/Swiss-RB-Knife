@@ -208,6 +208,14 @@ body:not(.solid-modals) .modal {
   margin-top: 8px;
 }
 
+/* A button here that cannot be pressed yet (Before You Back Up's Continue,
+   until every item is ticked) has to look it, or it reads as broken. */
+.exit-modal-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 /* Three-way action rows (the Budget reminder's go / mark-reviewed /
    procrastinate) stack instead of squeezing three full-sentence labels onto
    one line, where space-between would leave them cramped and unreadable. */
