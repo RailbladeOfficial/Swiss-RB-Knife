@@ -617,13 +617,47 @@ async function loadFromDisk(): Promise<void> {
       ...(entitiesParsed as Record<string, unknown>),
       ...(entriesParsed as Record<string, unknown>),
     });
+    // Before anything draws: a restored, imported or hand-edited file can name
+    // what Setup no longer has.
+    trackEntryReferences();
   } catch (e) {
     loadError = `Could not read the data file: ${e}`;
     data = emptyData();
   }
 }
 
+/**
+ * IF IT IS ON AN ENTRY, SETUP TRACKS IT. Every income source, category and
+ * expense description an entry names is in Setup's lists, retired or not.
+ *
+ * Entries point at sources and categories by ID, so a missing one has no name
+ * to restore. It is put back under its own id as "Unknown Source" or "Unknown
+ * Category", which keeps every entry that pointed at it together and
+ * renameable in Setup, rather than reassigning them to something they were
+ * never filed under. Descriptions are names, and are matched by name.
+ *
+ * Run at the load and at every save, the two places all of Budget's data
+ * passes through, so no way of making or changing an entry can skip it.
+ */
+function trackEntryReferences(): void {
+  const adopt = (list: { id: string; name: string; status: Status }[], id: string, base: string): void => {
+    if (list.some((x) => x.id === id)) return;
+    let name = base;
+    for (let n = 2; list.some((x) => x.name.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`;
+    list.push({ id, name, status: "active" });
+  };
+  for (const e of data.incomeEntries) adopt(data.incomeSources, e.sourceId, "Unknown Source");
+  for (const e of data.fluctuatingExpenses) {
+    adopt(data.categories, e.categoryId, "Unknown Category");
+    const description = e.description.trim();
+    if (description && !data.expenseSources.some((s) => s.name.toLowerCase() === description.toLowerCase())) {
+      data.expenseSources.push({ id: newId(), name: description, status: "active" });
+    }
+  }
+}
+
 async function saveToDisk(): Promise<void> {
+  trackEntryReferences();
   // The whole folder, before this one tool's own state. Budget's records go
   // through its own commands (encrypted or not) and never reach the shared
   // store, so the freeze has to be asked about here.

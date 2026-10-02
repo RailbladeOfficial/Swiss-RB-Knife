@@ -803,7 +803,49 @@ function entryToRow(e: Entry): Entry {
   };
 }
 
+/**
+ * IF IT IS ON AN ENTRY, SETUP TRACKS IT. Every activity and project named on
+ * an entry is in Setup's lists, retired or not. Adds any that are missing, as
+ * active, and says whether it added any.
+ *
+ * Run at the two places every entry passes through, rather than trusted to
+ * each of the dozen ways an entry is made or changed: the save (so nothing is
+ * written naming a name Setup does not have) and the load (so a file restored,
+ * imported or edited by hand is brought into line before anything is drawn).
+ * The per-path findOrCreate calls stay, because they also keep the typing
+ * suggestions current mid-edit; this is the guarantee behind them.
+ *
+ * Matched by name, ignoring case, against ANY status: a retired activity is
+ * still tracked, and making an active twin of it would be two of one thing.
+ */
+function trackEntryVocabulary(): boolean {
+  const known = (list: { name: string }[], name: string): boolean =>
+    list.some((x) => x.name.toLowerCase() === name.toLowerCase());
+  let added = false;
+  for (const e of entries) {
+    const activity = e.activity.trim();
+    if (activity && !known(activities, activity)) {
+      activities.push({ id: newId(), name: activity, status: "active" });
+      added = true;
+    }
+    const project = e.project.trim();
+    if (project && !known(projects, project)) {
+      projects.push({ id: newId(), projectNumber: nextProjectNumber(), name: project, status: "active" });
+      added = true;
+    }
+  }
+  if (added) {
+    saveSettings();
+    refreshActivityDatalist();
+    refreshProjectDatalist();
+    renderActivitiesList();
+    renderProjectsList();
+  }
+  return added;
+}
+
 async function saveToDisk(): Promise<void> {
+  trackEntryVocabulary();
   try {
     await saveToolJson("time-tracker", "data", entries.map(entryToRow));
   } catch (err) {
@@ -3707,6 +3749,8 @@ async function refreshTTBackups(): Promise<void> {
         await loadSettings();
         applyTTSettings();
       }
+      // Either half can come back naming what the other does not have.
+      trackEntryVocabulary();
       renderCurrentView();
       await refreshTTBackups();
     },
@@ -5711,6 +5755,9 @@ export function initTimeTracker(): void {
     loadSettings(),
     loadDraft(datePicker, endDatePicker, projectInput, activityInput, startInput, endInput, notesInput, doUpdateDurationPreview),
   ]).then(() => {
+    // Both halves are in now, entries and Setup's lists, so this is the
+    // first moment the two can be checked against each other.
+    trackEntryVocabulary();
     const draftHasData = activityInput.value || startInput.value || endInput.value || notesInput.value || projectInput.value;
     if (!draftHasData) {
       datePicker.value = today();

@@ -335,7 +335,41 @@ function listsJson(): string {
  * True also covers "there was nothing to write", which is the honest answer for
  * a caller asking whether the state is on disk.
  */
+/**
+ * IF IT IS ON A GAME, SETUP TRACKS IT. Every player a game names is a profile
+ * in Setup > Profiles, retired or not, and every roster played has its table
+ * in Setup > Tables.
+ *
+ * A game names its players by profile ID, so a missing profile has no name to
+ * restore. It is put back under its own id as "Unknown Player", which keeps
+ * its games and stats together and renameable in Setup.
+ *
+ * Run at the load and at every save, the two places every game passes
+ * through, so no way of making, editing or importing a game can skip it.
+ */
+function trackGameReferences(): void {
+  const known = new Set(profiles.map((p) => p.id));
+  for (const game of games) {
+    const named = new Set(game.playerIds);
+    for (const round of game.rounds) {
+      for (const id of round.participantIds) named.add(id);
+      for (const id of Object.keys(round.scores)) named.add(id);
+    }
+    for (const id of named) {
+      if (known.has(id)) continue;
+      let name = "Unknown Player";
+      for (let n = 2; profiles.some((p) => p.name.toLowerCase() === name.toLowerCase()); n++) {
+        name = `Unknown Player ${n}`;
+      }
+      profiles.push({ id, name, status: "active" });
+      known.add(id);
+    }
+  }
+  backfillTables();
+}
+
 async function saveToDisk(): Promise<boolean> {
+  trackGameReferences();
   const rows = games.map(gameToRow);
   const diff = diffRows(rows, (r) => r.id, writtenGames);
   const lists = listsJson();
@@ -447,10 +481,11 @@ async function loadFromDisk(): Promise<void> {
     writtenLists = "";
     writtenSettings = "";
   }
-  // Backfills table records for games logged before tables existed. Purely
+  // Backfills table records for games logged before tables existed, and
+  // profiles for any player a game names that Setup has lost. Purely
   // additive. It never touches gameNumber, so historical numbering (and its
   // correspondence to a paper scoresheet) is preserved exactly as saved.
-  backfillTables();
+  trackGameReferences();
 }
 
 /** Reads the old game-stats.json and hands it to the database, once ever.
