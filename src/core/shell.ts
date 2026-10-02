@@ -40,7 +40,13 @@ import { escapeHtmlText } from "./rich-text";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { Modal, ModalTabs, setGlobalModalOpenHook } from "../modal/modal";
-import { initTimeTracker } from "../tool/time-tracker";
+import {
+  initTimeTracker,
+  quickAddActivity,
+  quickEndActivity,
+  quickStartActivity,
+  timeTrackerRunning,
+} from "../tool/time-tracker";
 import { initImageCCR } from "../tool/image-ccr";
 import { initFileGen } from "../tool/file-gen";
 import {
@@ -55,10 +61,12 @@ import {
   onBudgetToolExit,
   getDueBudgetReminder,
   markBudgetReviewed,
+  quickAddExpense,
+  quickAddIncome,
 } from "../tool/budget";
 import { initGameStats, onGameStatsToolEntry, onGameStatsIconClicked } from "../tool/game-stats";
-import { initTTSRepeater } from "../tool/tts-repeater";
-import { initCountdown } from "../tool/countdown";
+import { initTTSRepeater, quickSetMessage } from "../tool/tts-repeater";
+import { initCountdown, quickStartTimer } from "../tool/countdown";
 import { initDaysBetween } from "../tool/days-between";
 import { initRNG } from "../tool/rng";
 import {
@@ -66,6 +74,7 @@ import {
   onKanbanToolEntry,
   onKanbanToolExit,
   onKanbanIconClicked,
+  quickAddTask,
 } from "../tool/kanban";
 import {
   initWhiteboard,
@@ -1830,7 +1839,7 @@ function toolHeaderItems(): MenuItem[] {
  *  same way the key does. */
 function appMenuItems(): MenuItem[] {
   return orderGlobalMenu(settings.globalMenuItems, settings.globalMenuSort)
-    .filter((it) => it.shown && globalMenuRowAvailable(it.id))
+    .filter((it) => it.shown && globalMenuRowAvailable(it.id) && (GLOBAL_MENU_WHEN[it.id]?.() ?? true))
     .map((it) => ({
       label: globalMenuDef(it.id)!.label,
       danger: it.id === GLOBAL_MENU_EXIT_ID,
@@ -1844,7 +1853,21 @@ const GLOBAL_MENU_ACTIONS: Record<string, () => void> = {
   about: () => document.getElementById("aboutBtn")!.click(),
   settings: () => settingsModal.open(),
   view: cycleViewMode,
+  "budget-income": quickAddIncome,
+  "budget-expense": quickAddExpense,
+  "tt-add": quickAddActivity,
+  "tt-start": quickStartActivity,
+  "tt-end": () => void quickEndActivity(),
+  "kanban-add": quickAddTask,
+  "countdown-start": quickStartTimer,
+  "tts-set": quickSetMessage,
   [GLOBAL_MENU_EXIT_ID]: () => openExitModal(),
+};
+
+/** Rows that only make sense some of the time. End Activity with nothing
+ *  running would be a row whose only outcome is an error. */
+const GLOBAL_MENU_WHEN: Record<string, () => boolean> = {
+  "tt-end": () => timeTrackerRunning() !== null,
 };
 
 /** Whether a row can show at all: a row that belongs to a tool needs the tool

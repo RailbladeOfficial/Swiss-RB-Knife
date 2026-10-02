@@ -2804,3 +2804,20 @@ test("a category's tags-per-card limit swaps at 1, refuses above it, and is aske
   assert.match(kbSlice("function promoteCategoryToGlobal(", "\n}"), /maxPerCard: category\.maxPerCard/, "Add to Global drops the limit");
   assert.match(kbSlice("function normalizeTagCategory(", "\n}"), /maxPerCard: normalizeTagLimit\(/, "the limit is not read back on load");
 });
+
+test("both screens that make cards from outside Kanban offer every option a card can start with", () => {
+  /* IncomingOptions is what a card arriving from elsewhere can carry. The
+     Whiteboard's Send to Kanban and the Add Task quick action each have an
+     Advanced section built from it. A field added to the type and to only one
+     screen is a field the other screen silently cannot set. */
+  const type = kbSlice("export interface IncomingOptions {", "\n}");
+  const keys = [...type.matchAll(/^\s+(\w+)\?:/gm)].map((m) => m[1]);
+  assert.ok(keys.length >= 5, "IncomingOptions could not be read");
+
+  const whiteboard = slice("src/tool/whiteboard.ts", "function sendOptions(", "\n}");
+  const quick = kbSlice("export function quickAddTask(", "\n}");
+  for (const key of keys) {
+    assert.match(whiteboard, new RegExp(String.raw`\b${key}\b`), `Send to Kanban cannot set ${key}`);
+    assert.match(quick, new RegExp(String.raw`\b${key}\b`), `Add Task cannot set ${key}`);
+  }
+});

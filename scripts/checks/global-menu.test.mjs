@@ -33,10 +33,21 @@ test("Exit is the last row in every sort and every stored order", () => {
 });
 
 test("A-Z reads the names, not the ellipsis", () => {
-  const az = ids(orderGlobalMenu(freshGlobalMenu(), "az"));
-  assert.deepEqual(az.slice(0, 3), ["about", "settings", "view"]);
-  const za = ids(orderGlobalMenu(freshGlobalMenu(), "za"));
-  assert.deepEqual(za.slice(0, 3), ["view", "settings", "about"]);
+  const name = (id) => GLOBAL_MENU_DEFS.find((d) => d.id === id).label.replace(/…$/, "").toLowerCase();
+  const others = GLOBAL_MENU_DEFS.map((d) => d.id).filter((id) => id !== GLOBAL_MENU_EXIT_ID);
+  const expected = [...others].sort((a, b) => name(a).localeCompare(name(b)));
+  assert.deepEqual(ids(orderGlobalMenu(freshGlobalMenu(), "az")), [...expected, GLOBAL_MENU_EXIT_ID]);
+  assert.deepEqual(ids(orderGlobalMenu(freshGlobalMenu(), "za")), [...expected.reverse(), GLOBAL_MENU_EXIT_ID]);
+  // "Add Task…" before "Add Activity…" would mean the ellipsis was compared.
+  assert.ok(name("tt-add") < name("kanban-add"));
+});
+
+test("every quick action belongs to a tool and starts hidden", () => {
+  for (const def of GLOBAL_MENU_DEFS) {
+    if (["about", "settings", "view", GLOBAL_MENU_EXIT_ID].includes(def.id)) continue;
+    assert.ok(def.tool, `${def.id} names no tool, so it shows with its tool turned off`);
+    assert.equal(def.defaultShown, false, `${def.id} appears on installs that never asked for it`);
+  }
 });
 
 test("a stored list keeps its order and choices, and gains rows it has never seen", () => {

@@ -22,6 +22,7 @@
      load_settings (the app-level preferences this tool formats against)
 ============================================================================= */
 
+import { openQuickForm } from "../core/quick-form";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -2787,6 +2788,125 @@ export async function addTimeTrackerEntry(input: {
   rerenderEntryViews();
 }
 
+/* -----------------------------------------------------------------------------
+   QUICK ACTIONS (the app-wide right-click rows)
+   -----------------------------------------------------------------------------
+   Add Activity logs a finished stretch of time; Start Activity and End
+   Activity drive the same running session the tool's form holds, which is
+   the session: a start time with no end. Nothing here keeps a second clock.
+----------------------------------------------------------------------------- */
+
+let quickSessionHooks: {
+  start: (task: PausedTask) => void;
+  end: () => Promise<PausedTask | null>;
+} | null = null;
+
+/** What is running, read off the form the same way Break In decides whether
+ *  to show, or null when the clock is not running. */
+export function timeTrackerRunning(): { activity: string } | null {
+  const start = document.getElementById("startTime") as HTMLInputElement | null;
+  const end = document.getElementById("endTime") as HTMLInputElement | null;
+  const activity = document.getElementById("activity") as HTMLInputElement | null;
+  if (!start || !end || !normalizeTime(start.value.trim()) || end.value.trim()) return null;
+  return { activity: activity?.value.trim() ?? "" };
+}
+
+function activityNames(): string[] {
+  return activities.filter((a) => a.status === "active").map((a) => a.name);
+}
+
+function projectNames(): string[] {
+  return projects.filter((p) => p.status === "active").map((p) => p.name);
+}
+
+export function quickAddActivity(): void {
+  openQuickForm({
+    title: "Add Activity",
+    submitLabel: "Add Activity",
+    fields: () => [
+      { kind: "text", key: "activity", label: "Activity", suggestions: activityNames() },
+      { kind: "text", key: "project", label: "Project", suggestions: projectNames() },
+      { kind: "date", key: "date", label: "Date", value: today() },
+      { kind: "time", key: "start", label: "Start" },
+      { kind: "time", key: "end", label: "End" },
+      { kind: "textarea", key: "notes", label: "Notes" },
+    ],
+    submit: async (v) => {
+      const activity = String(v.activity).trim();
+      const start = normalizeTime(String(v.start).trim());
+      const end = normalizeTime(String(v.end).trim());
+      const date = String(v.date) || today();
+      if (!activity) {
+        flash("Activity is required", "error");
+        return false;
+      }
+      if (!start || !end) {
+        flash("Start and End are both required", "error");
+        return false;
+      }
+      // An end earlier in the day than the start ran past midnight, the same
+      // reading the tool's own form gives it.
+      const endDate = end < start ? addDaysToDate(date, 1) : date;
+      await addTimeTrackerEntry({
+        date,
+        start,
+        endDate,
+        end,
+        activity,
+        project: String(v.project).trim(),
+        notes: String(v.notes).trim(),
+      });
+      flash(`"${activity}" logged`, "success");
+      return true;
+    },
+  });
+}
+
+export function quickStartActivity(): void {
+  if (!quickSessionHooks) {
+    flash("Time Tracker is still loading.", "error");
+    return;
+  }
+  const running = timeTrackerRunning();
+  if (running) {
+    flash(`${running.activity ? `"${running.activity}"` : "An activity"} is already running.`, "error");
+    return;
+  }
+  openQuickForm({
+    title: "Start Activity",
+    submitLabel: "Start",
+    fields: () => [
+      { kind: "text", key: "activity", label: "Activity", suggestions: activityNames() },
+      { kind: "text", key: "project", label: "Project", suggestions: projectNames() },
+      { kind: "textarea", key: "notes", label: "Notes" },
+    ],
+    submit: (v) => {
+      const activity = String(v.activity).trim();
+      if (!activity) {
+        flash("Activity is required", "error");
+        return false;
+      }
+      // Checked again: something can have been started while this was open.
+      if (timeTrackerRunning()) {
+        flash("An activity is already running.", "error");
+        return false;
+      }
+      quickSessionHooks!.start({ activity, project: String(v.project).trim(), notes: String(v.notes).trim() });
+      flash(`"${activity}" started`, "success");
+      return true;
+    },
+  });
+}
+
+export async function quickEndActivity(): Promise<void> {
+  if (!quickSessionHooks || !timeTrackerRunning()) {
+    flash("Nothing is running in Time Tracker.", "error");
+    return;
+  }
+  const filed = await quickSessionHooks.end();
+  if (filed) flash(`"${filed.activity}" ended and logged`, "success");
+}
+
 /** Re-renders the entries list from the DOM ids, for callers outside
  *  initTimeTracker's closure (which is where render's element refs live).
  *  No-ops before init has run. Nothing is on screen to refresh yet. */
@@ -5290,6 +5410,16 @@ export function initTimeTracker(): void {
     doUpdateDurationPreview();
     doSaveDraft();
   }
+
+  // The quick actions reach the running session through these two, because
+  // the session IS this form and its refs live in this closure.
+  quickSessionHooks = {
+    start: (task) => {
+      startFreshSession(task);
+      refreshBreakInUI();
+    },
+    end: commitRunningSession,
+  };
 
   document.getElementById("ttBreakInNowBtn")!.addEventListener("click", async () => {
     const filed = await commitRunningSession();

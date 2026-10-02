@@ -215,6 +215,7 @@ import {
   wireAgentsTab,
 } from "./kanban-agents-tab";
 import { formatBytes } from "../core/format";
+import { openQuickForm, type QuickField, type QuickValues } from "../core/quick-form";
 import { newId } from "../core/ids";
 import { bindInfoTooltips, toggleInfoTooltip } from "../core/info-tooltip";
 import { loadToolJson, saveToolJson, writesFrozen } from "../core/tool-store";
@@ -9381,6 +9382,108 @@ export function kanbanTargets(): KanbanTarget[] | null {
   }));
 }
 
+/* -----------------------------------------------------------------------------
+   ADD TASK (the app-wide right-click quick action)
+   -----------------------------------------------------------------------------
+   A card from any screen without going to Kanban: board, column, title and
+   description, plus the same Advanced section the Whiteboard's Send to Kanban
+   has. It goes through addCardsFromElsewhere, so it lands, and is written,
+   exactly as a card sent from the Whiteboard does.
+
+   The board offered first is the one open in Kanban, if any, else the first
+   board. Stated rather than remembered: a quick action opened cold from
+   another tool should not depend on where a previous one happened to go.
+----------------------------------------------------------------------------- */
+
+function quickAddTaskAdvanced(target: KanbanTarget | undefined): QuickField[] {
+  const levels = (choices: LevelChoice[]) => choices.map((c) => ({ value: c.id, label: c.label }));
+  return [
+    { kind: "select", key: "priority", label: "Priority", options: levels(priorityChoices()), value: NO_LEVEL },
+    { kind: "select", key: "effort", label: "Effort", options: levels(effortChoices()), value: NO_LEVEL },
+    { kind: "date", key: "due", label: "Due Date" },
+    {
+      kind: "chips",
+      key: "tags",
+      label: "Tags",
+      options: (target?.tags ?? []).map((t) => ({ value: t.id, label: `${t.category}: ${t.name}` })),
+      emptyText: "This board has no tags yet.",
+    },
+  ];
+}
+
+export function quickAddTask(): void {
+  const targets = kanbanTargets();
+  if (targets === null) {
+    flash("Kanban is still loading.", "error");
+    return;
+  }
+  const usable = targets.filter((t) => t.columns.length > 0);
+  if (usable.length === 0) {
+    flash("There are no Kanban boards with a column to add to.", "error");
+    return;
+  }
+  const startBoard = usable.find((t) => t.id === currentBoardId) ?? usable[0];
+  const targetOf = (v: QuickValues): KanbanTarget | undefined => usable.find((t) => t.id === v.board);
+
+  openQuickForm({
+    title: "Add Task",
+    submitLabel: "Add Task",
+    fields: (v) => {
+      const target = targetOf(v) ?? startBoard;
+      return [
+        {
+          kind: "select",
+          key: "board",
+          label: "Board",
+          options: usable.map((t) => ({ value: t.id, label: t.name })),
+          value: startBoard.id,
+          redraws: true,
+        },
+        {
+          kind: "select",
+          key: "column",
+          label: "Column",
+          options: target.columns.map((c) => ({ value: c.id, label: c.title })),
+        },
+        { kind: "text", key: "title", label: "Title" },
+        { kind: "textarea", key: "description", label: "Description" },
+      ];
+    },
+    advanced: (v) => quickAddTaskAdvanced(targetOf(v) ?? startBoard),
+    submit: async (v) => {
+      const title = String(v.title).trim();
+      if (!title) {
+        flash("A task needs a title.", "error");
+        return false;
+      }
+      const boardId = String(v.board);
+      const result = await addCardsFromElsewhere(
+        boardId,
+        String(v.column),
+        [{ title: title.slice(0, MAX_TITLE_LEN), description: trimTo(String(v.description), MAX_DESC_LEN) }],
+        {
+          tagIds: Array.isArray(v.tags) ? v.tags : [],
+          priority: v.priority && v.priority !== NO_LEVEL ? String(v.priority) : undefined,
+          effort: v.effort && v.effort !== NO_LEVEL ? String(v.effort) : undefined,
+          due: String(v.due) || undefined,
+        },
+      );
+      if (!result.ok) {
+        flash(result.error, "error", 8000);
+        return false;
+      }
+      if (!result.saved) {
+        // Kanban has already said why its write failed.
+        flash("Kanban couldn't save the new card.", "error", 8000);
+        return true;
+      }
+      const board = getBoard(boardId);
+      flash(`Added #${result.numbers[0]} to ${board?.name ?? "the board"}.`);
+      return true;
+    },
+  });
+}
+
 /** A card as a picker lists it. */
 export interface CardMatch {
   id: string;
@@ -9427,7 +9530,15 @@ export function findCardsOnBoard(boardId: string, query: string, limit = 20): Ca
   }));
 }
 
-/** What new cards can carry from the start, beyond a title. */
+/**
+ * What new cards can carry from the start, beyond a title.
+ *
+ * TWO SCREENS OFFER THESE, as their Advanced section: the Whiteboard's Send to
+ * Kanban (sendOptions in whiteboard.ts) and the Add Task quick action
+ * (quickAddTaskAdvanced below). A field added here belongs on both, and
+ * kanban.test.mjs fails until it is: an option one of them cannot set is an
+ * option that quietly does not exist from that screen.
+ */
 export interface IncomingOptions {
   tagIds?: string[];
   priority?: Priority;

@@ -2555,6 +2555,64 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
    Borrows the Edit Home/Sidebar rows; these are only what that screen lacks.
 ============================================================================= */
 
+/* =============================================================================
+   QUICK FORM (core/quick-form.ts)
+============================================================================= */
+
+.quick-form-modal {
+  width: min(460px, 94vw);
+}
+
+.quick-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.quick-form-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.quick-form-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.quick-form-chip {
+  padding: 2px 10px;
+  font-size: 0.78rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+}
+
+.quick-form-chip:hover {
+  background: var(--color-hover);
+}
+
+.quick-form-chip.active {
+  background: var(--color-btn);
+  color: var(--color-btn-text);
+}
+
+.quick-form-advanced summary {
+  cursor: pointer;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+}
+
+.quick-form-advanced[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* "Budget is turned off", on a row whose tool is hidden. */
 .global-menu-edit-note {
   font-size: 0.72rem;

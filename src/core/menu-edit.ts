@@ -103,6 +103,13 @@ function buildRow(item: GlobalMenuItemState): HTMLElement {
   name.textContent = def.label;
   row.appendChild(name);
 
+  if (available && def.whenNote) {
+    const note = document.createElement("span");
+    note.className = "global-menu-edit-note";
+    note.textContent = def.whenNote;
+    row.appendChild(note);
+  }
+
   if (!available && def.tool) {
     const note = document.createElement("span");
     note.className = "global-menu-edit-note";

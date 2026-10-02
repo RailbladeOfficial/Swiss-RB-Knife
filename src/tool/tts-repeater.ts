@@ -42,6 +42,7 @@
 ============================================================================= */
 
 import { invoke } from "@tauri-apps/api/core";
+import { openQuickForm } from "../core/quick-form";
 import { loadToolJson, saveToolJson, saveToolText, unblockAfterReplacement } from "../core/tool-store";
 import { renderToolBackups, readToolBackup } from "../core/tool-backups";
 import { listen } from "@tauri-apps/api/event";
@@ -540,6 +541,61 @@ function speak(config: TtsConfig, text: string): SpeechSynthesisUtterance {
 /* =============================================================================
    RUN CONTROL
 ============================================================================= */
+
+/** The Set Message quick action: a message and an interval, written into the
+ *  tool's own form and started from there, so it runs exactly as Start would.
+ *  A run already going is stopped first and started again on the new words;
+ *  the voice, repeat and timing settings stay as the tool has them. */
+export function quickSetMessage(): void {
+  if (!storeLoaded) {
+    flash("TTS Repeater is still loading.", "error");
+    return;
+  }
+  const current = readConfig();
+  openQuickForm({
+    title: "Set Message",
+    submitLabel: running ? "Restart" : "Start",
+    fields: () => [
+      { kind: "textarea", key: "message", label: "Message", value: current.message },
+      { kind: "number", key: "amount", label: "Every", value: String(current.intervalAmount || 1) },
+      {
+        kind: "select",
+        key: "unit",
+        label: "Unit",
+        options: [
+          { value: "seconds", label: "Seconds" },
+          { value: "minutes", label: "Minutes" },
+        ],
+        value: current.intervalUnit,
+      },
+    ],
+    submit: async (v) => {
+      const next: TtsConfig = {
+        ...readConfig(),
+        message: String(v.message),
+        intervalAmount: parseInt(String(v.amount), 10) || 0,
+        intervalUnit: v.unit === "minutes" ? "minutes" : "seconds",
+      };
+      // Checked before anything changes, so a refusal leaves a running
+      // repeat running on its old words.
+      const error = validateConfig(next);
+      if (error) {
+        flash(error, "error");
+        return false;
+      }
+      if (running) await stopRepeating();
+      applyConfig(next);
+      queueSaveSettings();
+      // The modal closes either way: the new message is in the tool now. A
+      // start that failed (the timer itself) has said so, and only a start
+      // that happened moves the run counter.
+      const epoch = runEpoch;
+      await startRepeating();
+      if (runEpoch !== epoch) flash("Message set and started", "success");
+      return true;
+    },
+  });
+}
 
 async function startRepeating(): Promise<void> {
   const config = readConfig();

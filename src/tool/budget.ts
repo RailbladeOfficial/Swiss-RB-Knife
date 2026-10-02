@@ -25,6 +25,7 @@
    Rust commands used: save_budget_data, load_budget_data
 ============================================================================= */
 
+import { openQuickForm } from "../core/quick-form";
 import { invoke } from "@tauri-apps/api/core";
 import { loadToolJson, saveToolJson, writesFrozen } from "../core/tool-store";
 import { newId } from "../core/ids";
@@ -5360,29 +5361,77 @@ function setEntryType(type: "income" | "expense"): void {
   expenseFieldsEl.style.display = type === "expense" ? "" : "none";
 }
 
-function addIncomeEntry(): void {
-  const date = incomeDateInput.value || today();
-  const sourceName = incomeSourceInput.value.trim();
+/** The one way an income entry is made, from the tool's form or a quick
+ *  action. False when it was refused, which it has already said. */
+function commitIncome(fields: {
+  date: string;
+  source: string;
+  expected: string;
+  actual: string;
+  notes: string;
+}): boolean {
+  const sourceName = fields.source.trim();
   if (!sourceName) {
     flash("Source is required", "error");
-    return;
+    return false;
   }
-
-  const expected = parseFloat(incomeExpectedInput.value) || 0;
-  const actualRaw = incomeActualInput.value.trim();
+  const expected = parseFloat(fields.expected) || 0;
+  const actualRaw = fields.actual.trim();
   const actual = actualRaw === "" ? expected : parseFloat(actualRaw) || 0;
-  const notes = incomeNotesInput.value.trim();
-  const sourceId = findOrCreateIncomeSource(sourceName);
-
   data.incomeEntries.push({
     id: newId(),
-    date,
-    sourceId,
+    date: fields.date || today(),
+    sourceId: findOrCreateIncomeSource(sourceName),
     expected,
     actual,
-    notes,
+    notes: fields.notes.trim(),
   });
   queueSave();
+  refreshDatalists();
+  renderTotals();
+  renderEntries();
+  return true;
+}
+
+/** The same for an expense. */
+function commitExpense(fields: {
+  date: string;
+  category: string;
+  description: string;
+  amount: string;
+  notes: string;
+}): boolean {
+  const categoryName = fields.category.trim();
+  if (!categoryName) {
+    flash("Category is required", "error");
+    return false;
+  }
+  const description = fields.description.trim();
+  if (description) findOrCreateExpenseSource(description);
+  data.fluctuatingExpenses.push({
+    id: newId(),
+    date: fields.date || today(),
+    categoryId: findOrCreateCategory(categoryName),
+    description,
+    amount: parseFloat(fields.amount) || 0,
+    notes: fields.notes.trim(),
+  });
+  queueSave();
+  refreshDatalists();
+  renderTotals();
+  renderEntries();
+  return true;
+}
+
+function addIncomeEntry(): void {
+  const ok = commitIncome({
+    date: incomeDateInput.value,
+    source: incomeSourceInput.value,
+    expected: incomeExpectedInput.value,
+    actual: incomeActualInput.value,
+    notes: incomeNotesInput.value,
+  });
+  if (!ok) return;
 
   incomeSourceInput.value = "";
   incomeExpectedInput.value = "";
@@ -5390,47 +5439,130 @@ function addIncomeEntry(): void {
   incomeNotesInput.value = "";
   actualTouched = false;
 
-  refreshDatalists();
-  renderTotals();
-  renderEntries();
   incomeSourceInput.focus();
   flash("Income entry added", "success");
 }
 
 function addExpenseEntry(): void {
-  const date = expenseDateInput.value || today();
-  const categoryName = expenseCategoryInput.value.trim();
-  if (!categoryName) {
-    flash("Category is required", "error");
-    return;
-  }
-
-  const amount = parseFloat(expenseAmountInput.value) || 0;
-  const description = expenseSourceInput.value.trim();
-  const notes = expenseNotesInput.value.trim();
-  const categoryId = findOrCreateCategory(categoryName);
-  if (description) findOrCreateExpenseSource(description);
-
-  data.fluctuatingExpenses.push({
-    id: newId(),
-    date,
-    categoryId,
-    description,
-    amount,
-    notes,
+  const ok = commitExpense({
+    date: expenseDateInput.value,
+    category: expenseCategoryInput.value,
+    description: expenseSourceInput.value,
+    amount: expenseAmountInput.value,
+    notes: expenseNotesInput.value,
   });
-  queueSave();
+  if (!ok) return;
 
   expenseCategoryInput.value = "";
   expenseSourceInput.value = "";
   expenseAmountInput.value = "";
   expenseNotesInput.value = "";
 
-  refreshDatalists();
-  renderTotals();
-  renderEntries();
   expenseCategoryInput.focus();
   flash("Expense entry added", "success");
+}
+
+/* -----------------------------------------------------------------------------
+   QUICK ACTIONS (the app-wide right-click rows)
+   -----------------------------------------------------------------------------
+   Add Income and Add Expense from any screen, through the same commit the
+   tool's own form uses. Refused while the budget is locked: its records are
+   not in memory then, and the tool's screen has not been built to redraw.
+----------------------------------------------------------------------------- */
+
+/** Why a quick add cannot happen right now, or null when it can. */
+function quickAddRefusal(): string | null {
+  if (loadError) return "Budget could not read its file when the app started, so nothing is added to it.";
+  if (encryptionEnabled && !(sessionUnlocked && sessionPassword)) {
+    return "Budget is locked. Open Budget and unlock it to add entries.";
+  }
+  return null;
+}
+
+export function quickAddIncome(): void {
+  const refusal = quickAddRefusal();
+  if (refusal) {
+    flash(refusal, "error");
+    return;
+  }
+  openQuickForm({
+    title: "Add Income",
+    submitLabel: "Add Income",
+    fields: () => [
+      { kind: "date", key: "date", label: "Date", value: today() },
+      {
+        kind: "text",
+        key: "source",
+        label: "Source",
+        suggestions: getActiveIncomeSources().map((s) => s.name),
+      },
+      { kind: "number", key: "expected", label: "Expected", step: "0.01" },
+      { kind: "number", key: "actual", label: "Actual (empty is the same as Expected)", step: "0.01" },
+      { kind: "text", key: "notes", label: "Notes" },
+    ],
+    submit: (v) => {
+      // Checked again: the budget can have been locked while this was open.
+      const late = quickAddRefusal();
+      if (late) {
+        flash(late, "error");
+        return false;
+      }
+      const ok = commitIncome({
+        date: String(v.date),
+        source: String(v.source),
+        expected: String(v.expected),
+        actual: String(v.actual),
+        notes: String(v.notes),
+      });
+      if (ok) flash("Income entry added", "success");
+      return ok;
+    },
+  });
+}
+
+export function quickAddExpense(): void {
+  const refusal = quickAddRefusal();
+  if (refusal) {
+    flash(refusal, "error");
+    return;
+  }
+  openQuickForm({
+    title: "Add Expense",
+    submitLabel: "Add Expense",
+    fields: () => [
+      { kind: "date", key: "date", label: "Date", value: today() },
+      {
+        kind: "text",
+        key: "category",
+        label: "Category",
+        suggestions: getActiveCategories().map((c) => c.name),
+      },
+      {
+        kind: "text",
+        key: "description",
+        label: "Description",
+        suggestions: getActiveExpenseSources().map((d) => d.name),
+      },
+      { kind: "number", key: "amount", label: "Amount", step: "0.01" },
+      { kind: "text", key: "notes", label: "Notes" },
+    ],
+    submit: (v) => {
+      const late = quickAddRefusal();
+      if (late) {
+        flash(late, "error");
+        return false;
+      }
+      const ok = commitExpense({
+        date: String(v.date),
+        category: String(v.category),
+        description: String(v.description),
+        amount: String(v.amount),
+        notes: String(v.notes),
+      });
+      if (ok) flash("Expense entry added", "success");
+      return ok;
+    },
+  });
 }
 
 /** Submits the Enter key inside any field of a container as a click on the given button. */

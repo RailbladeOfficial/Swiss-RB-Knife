@@ -39,6 +39,7 @@
 ============================================================================= */
 
 import { invoke } from "@tauri-apps/api/core";
+import { openQuickForm } from "../core/quick-form";
 import { loadToolJson, saveToolJson, saveToolText, unblockAfterReplacement } from "../core/tool-store";
 import { renderToolBackups, readToolBackup } from "../core/tool-backups";
 import { listen } from "@tauri-apps/api/event";
@@ -960,6 +961,56 @@ async function startCountdown(): Promise<void> {
   await startTicker();
   render();
   void saveStore();
+}
+
+/** The Start Timer quick action: a duration, typed or from a preset, and a
+ *  memo, then the tool's own start. One countdown runs at a time, so it is
+ *  refused while one is on, finished-and-ringing included. */
+export function quickStartTimer(): void {
+  if (!storeLoaded) {
+    flash("Countdown is still loading.", "error");
+    return;
+  }
+  if (session) {
+    flash(session.finished ? "A finished countdown is waiting to be dismissed." : "A countdown is already running.", "error");
+    return;
+  }
+  openQuickForm({
+    title: "Start Timer",
+    submitLabel: "Start",
+    fields: () => [
+      {
+        kind: "presets",
+        key: "presets",
+        label: "Presets",
+        options: presets.map((p) => ({ label: p.label, set: { duration: formatDuration(p.seconds * 1000) } })),
+      },
+      {
+        kind: "text",
+        key: "duration",
+        label: `Duration (25m, 1:30:00, or a number of ${bareUnitWord()})`,
+        value: formatDuration(pendingDurationMs),
+      },
+      { kind: "text", key: "memo", label: "Memo" },
+    ],
+    submit: async (v) => {
+      if (session) {
+        flash("A countdown is already running.", "error");
+        return false;
+      }
+      const ms = parseDuration(String(v.duration));
+      if (ms === null || ms <= 0) {
+        flash(`Couldn't read that duration: it is not 25m, 1:30:00, or a plain number of ${bareUnitWord()}.`, "error");
+        return false;
+      }
+      pendingDurationMs = ms;
+      memoInput.value = String(v.memo).trim();
+      await startCountdown();
+      if (!session) return false; // startCountdown has said why
+      flash(`Timer started: ${formatDuration(ms)}`, "success");
+      return true;
+    },
+  });
 }
 
 async function togglePause(): Promise<void> {

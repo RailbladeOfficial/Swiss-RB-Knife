@@ -35,6 +35,9 @@ export interface GlobalMenuDef {
   tool?: string;
   /** Whether a fresh install, or one that has never seen this row, shows it. */
   defaultShown: boolean;
+  /** For a row that only shows some of the time, what the editor says about
+   *  when. The condition itself is shell.ts's GLOBAL_MENU_WHEN. */
+  whenNote?: string;
 }
 
 export const GLOBAL_MENU_EXIT_ID = "exit";
@@ -45,6 +48,16 @@ export const GLOBAL_MENU_DEFS: GlobalMenuDef[] = [
   { id: "about", label: "About…", defaultShown: true },
   { id: "settings", label: "App Settings…", defaultShown: true },
   { id: "view", label: "Toggle View (F11)", defaultShown: true },
+  // Quick actions: a tool's most common entry, from any screen. Hidden until
+  // switched on, so an install that never asks for them sees no change.
+  { id: "budget-income", label: "Add Income…", tool: "tracking/budget", defaultShown: false },
+  { id: "budget-expense", label: "Add Expense…", tool: "tracking/budget", defaultShown: false },
+  { id: "tt-add", label: "Add Activity…", tool: "tracking/time-tracker", defaultShown: false },
+  { id: "tt-start", label: "Start Activity…", tool: "tracking/time-tracker", defaultShown: false },
+  { id: "tt-end", label: "End Activity", tool: "tracking/time-tracker", defaultShown: false, whenNote: "Shows while an activity is running" },
+  { id: "kanban-add", label: "Add Task…", tool: "productivity/kanban", defaultShown: false },
+  { id: "countdown-start", label: "Start Timer…", tool: "productivity/countdown", defaultShown: false },
+  { id: "tts-set", label: "Set TTS Message…", tool: "productivity/tts-repeater", defaultShown: false },
   { id: GLOBAL_MENU_EXIT_ID, label: "Exit Swiss RB Knife…", defaultShown: true },
 ];
 

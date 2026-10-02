@@ -3625,6 +3625,32 @@
   </div>
 
   <!-- =====================================================================
+       QUICK FORM
+       The right-click quick actions' one modal. Its fields are drawn per
+       action by core/quick-form.ts. Opened over whatever screen you are on,
+       never from another modal, so it has a close and no Back.
+  ====================================================================== -->
+  <div id="quickFormBackdrop" class="modal-backdrop" style="display: none;">
+    <div class="modal quick-form-modal">
+      <div class="modal-header">
+        <span id="quickFormTitle">Quick Action</span>
+        <button id="quickFormClose" class="modal-close-btn modal-header-right" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+      <div class="modal-body setup-body">
+        <div class="setup-form">
+          <div id="quickFormFields" class="quick-form-fields"></div>
+          <div class="setup-actions">
+            <button id="quickFormSubmit">Add</button>
+            <button id="quickFormCancel" class="modal-cancel-btn">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
        CUSTOMIZE RIGHT-CLICK MENU
        The rows every background right-click ends with. Reached from
        Settings > Preferences, so its Back arrow returns there. See
