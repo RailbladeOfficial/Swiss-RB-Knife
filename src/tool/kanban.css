@@ -518,7 +518,8 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
    sizes of its own: only the tighter gap, because a chip, a search box and a
    + are three different shapes and the group's 5px reads as a gap between
    unrelated things rather than one control. */
-.kb-filter-group-tags {
+.kb-filter-group-tags,
+.kb-filter-group-level {
   gap: 4px;
 }
 
@@ -527,6 +528,12 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
    a narrow window before a single tag had been chosen. */
 .kb-filter-group-tags .kb-tag-search {
   width: 96px;
+}
+
+/* Priority and Effort pick from a short ladder, so their box only has to hold
+   the placeholder that names it. */
+.kb-filter-group-level .kb-tag-search {
+  width: 76px;
 }
 
 /* =============================================================================

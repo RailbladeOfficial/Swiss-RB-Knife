@@ -2674,3 +2674,32 @@ test("every agent except Claude Code is labeled beta in the Agent picker", () =>
   const picker = slice("src/tool/kanban-agents-tab.ts", "function renderAgentClientPicker(", "\n}");
   assert.match(picker, /option\.textContent = agentClientOptionLabel\(client\)/, "the Agent picker shows the bare name");
 });
+
+test("the Priority and Effort filters are real filters, and clear with the rest", () => {
+  /* Each new filter has three places to be wired besides its controls: the
+     per-card test, the "is anything on" answer that lights the Filter button
+     and enables Clear, and the clear that runs on leaving a board. Miss the
+     second and a board showing three of forty cards looks unfiltered; miss the
+     third and the filter follows you onto the next board. */
+  const matches = kbSlice("function cardMatchesFilters(", "\n}");
+  assert.match(matches, /cardMatchesLevel\(filterPriorities, card\.priority/, "the Priority filter hides nothing");
+  assert.match(matches, /cardMatchesLevel\(filterEfforts, card\.effort/, "the Effort filter hides nothing");
+
+  const active = kbSlice("function anyFilterActive(", "\n}");
+  assert.match(active, /filterPriorities\.size > 0/, "a Priority filter does not count as a filter being on");
+  assert.match(active, /filterEfforts\.size > 0/, "an Effort filter does not count as a filter being on");
+
+  const clear = kbSlice("function clearFilters(", "\n}");
+  assert.match(clear, /filterPriorities\.clear\(\)/, "leaving a board keeps its Priority filter");
+  assert.match(clear, /filterEfforts\.clear\(\)/, "leaving a board keeps its Effort filter");
+
+  /* "None" is a choice of its own, and a level the ladder no longer lists is
+     drawn as None, so it has to be found by None too. */
+  const level = kbSlice("function cardMatchesLevel(", "\n}");
+  assert.match(level, /wanted\.size === 0\) return true/, "an empty Priority or Effort filter hides cards");
+  assert.match(level, /known \? level : NO_LEVEL/, "a card on a deleted level cannot be found by None");
+
+  const bar = kbSlice("function renderFilterBar(", "\n}");
+  assert.match(bar, /buildFilterLevelGroup\("Priority", filterPriorities, priorityChoices\)/);
+  assert.match(bar, /buildFilterLevelGroup\("Effort", filterEfforts, effortChoices\)/);
+});

@@ -198,7 +198,9 @@ import {
   renderCardPlacement,
   setAttachmentsRoot,
   sweepBoardAttachments,
+  wirePickSearch,
   wireTagSearch,
+  type PickGroup,
   type TagPickSpec,
   _lightboxModal,
 } from "./kanban-card";
@@ -291,6 +293,10 @@ let filterText = "";
 let filterTagIds = new Set<string>();
 type DueFilter = "any" | "overdue" | "nextdue" | "soon" | "none";
 let filterDue: DueFilter = "any";
+/** Level ids, NO_LEVEL included. Empty means the filter is off, which is not
+ *  the same as NO_LEVEL: that one asks for cards with no level set. */
+let filterPriorities = new Set<LevelId>();
+let filterEfforts = new Set<LevelId>();
 let filterBarOpen = false;
 
 
@@ -2139,7 +2145,13 @@ export function furthestStage(card: Card): number {
 ============================================================================= */
 
 function anyFilterActive(): boolean {
-  return filterText.trim() !== "" || filterTagIds.size > 0 || filterDue !== "any";
+  return (
+    filterText.trim() !== "" ||
+    filterTagIds.size > 0 ||
+    filterDue !== "any" ||
+    filterPriorities.size > 0 ||
+    filterEfforts.size > 0
+  );
 }
 
 export function cardMatchesText(card: Card, needle: string): boolean {
@@ -2214,11 +2226,21 @@ function cardMatchesDue(card: Card, todayStr: string, nextDueDay: string | null)
   }
 }
 
+/** An id no ladder lists matches "None", because that is how it is drawn: a
+ *  card whose level was deleted shows no chip, so it has to be found by the
+ *  choice that means no chip. */
+function cardMatchesLevel(wanted: Set<LevelId>, level: LevelId, known: boolean): boolean {
+  if (wanted.size === 0) return true;
+  return wanted.has(known ? level : NO_LEVEL);
+}
+
 function cardMatchesFilters(card: Card, todayStr: string, nextDueDay: string | null): boolean {
   return (
     cardMatchesText(card, filterText) &&
     cardMatchesTags(card) &&
-    cardMatchesDue(card, todayStr, nextDueDay)
+    cardMatchesDue(card, todayStr, nextDueDay) &&
+    cardMatchesLevel(filterPriorities, card.priority, priorityLevelOf(card.priority) !== null) &&
+    cardMatchesLevel(filterEfforts, card.effort, effortLevelOf(card.effort) !== null)
   );
 }
 
@@ -2226,6 +2248,8 @@ function clearFilters(): void {
   filterText = "";
   filterTagIds.clear();
   filterDue = "any";
+  filterPriorities.clear();
+  filterEfforts.clear();
   filterBarOpen = false;
   // The gallery's own one goes with them. Both are session state that belongs
   // to a screen you have just left, and a gallery still filtered to overdue
@@ -4043,6 +4067,8 @@ function renderFilterBar(board: Board): void {
 
   filterBar.replaceChildren();
   filterBar.appendChild(buildFilterTagGroup(board));
+  filterBar.appendChild(buildFilterLevelGroup("Priority", filterPriorities, priorityChoices));
+  filterBar.appendChild(buildFilterLevelGroup("Effort", filterEfforts, effortChoices));
 
   const dueGroup = document.createElement("div");
   dueGroup.className = "kb-filter-group kb-filter-group-due";
@@ -4194,6 +4220,90 @@ function buildFilterTagGroup(board: Board): HTMLElement {
   group.appendChild(add);
 
   wireTagSearch(search, filterTagPickSpec(board));
+  return group;
+}
+
+/* -----------------------------------------------------------------------------
+   PRIORITY AND EFFORT
+   -----------------------------------------------------------------------------
+   The tag filter's chips-and-search shape again, not a row of chips per level:
+   a ladder can be ten rungs long, and ten chips is the wall the tag side was
+   rebuilt to get rid of. No + beside the search, because a ladder has no
+   categories to drill into, so the search list IS the whole picker.
+
+   The choices are the whole ladder plus "None", not only the levels in use the
+   way tags are. A ladder is short and fixed in order, and a rung missing from
+   the list because no card happens to be on it reads as a rung that was
+   deleted.
+----------------------------------------------------------------------------- */
+
+function buildFilterLevelGroup(
+  label: "Priority" | "Effort",
+  wanted: Set<LevelId>,
+  choices: () => LevelChoice[],
+): HTMLElement {
+  const group = document.createElement("div");
+  group.className = `kb-filter-group kb-filter-group-level kb-filter-group-${label.toLowerCase()}`;
+
+  const heading = document.createElement("span");
+  heading.className = "kb-filter-label";
+  heading.textContent = label;
+  group.appendChild(heading);
+
+  // Ladder order, lowest first and None before all, whatever order they were
+  // picked in, so the chips read like the ladder they came from.
+  const chosen = choices().filter((c) => wanted.has(c.id));
+  for (const choice of chosen) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "kb-tag-chip-btn";
+    chip.textContent = choice.label;
+    chip.title = `${choice.label}, click to stop filtering by it`;
+    paintTagChip(chip, choice.color, true);
+    chip.addEventListener("click", () => {
+      wanted.delete(choice.id);
+      renderBoardView();
+    });
+    group.appendChild(chip);
+  }
+
+  if (chosen.length === 0) {
+    const none = document.createElement("span");
+    none.className = "kb-tag-none";
+    none.textContent = "Any";
+    group.appendChild(none);
+  }
+
+  const search = document.createElement("input");
+  search.type = "text";
+  search.className = "kb-tag-search";
+  search.placeholder = label;
+  search.spellcheck = false;
+  search.autocomplete = "off";
+  search.title = "Type to filter the list, Enter to apply.";
+  group.appendChild(search);
+
+  const selector = `.kb-filter-group-${label.toLowerCase()} .kb-tag-search`;
+  wirePickSearch(search, {
+    groups: (needle): PickGroup[] => [
+      {
+        head: null,
+        rows: choices()
+          .filter((c) => !needle || c.label.toLowerCase().includes(needle))
+          .map((c) => ({ id: c.id, name: c.label, color: c.color })),
+      },
+    ],
+    has: (id) => wanted.has(id),
+    toggle: (id) => {
+      if (wanted.has(id)) wanted.delete(id);
+      else wanted.add(id);
+    },
+    after: () => {
+      renderBoardView();
+      return document.querySelector<HTMLInputElement>(selector);
+    },
+    emptyText: `No ${label.toLowerCase()} level matches.`,
+  });
   return group;
 }
 
