@@ -111,7 +111,7 @@ windows = { version = "0.62", features = [
 # user can verify what is in it without this app.
 #
 # Pure Rust either way, so no C toolchain is added to the build.
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # The MCP sidecar. Its own crate rather than a second [[bin]] here, and that is
 # not tidiness: build.rs stamps this package's binaries with a

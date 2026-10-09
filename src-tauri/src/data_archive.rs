@@ -446,7 +446,11 @@ fn unpack<R: Read + std::io::Seek>(
            swap so it never lands in the live folder either. So an archive
            holding one was built by hand, and refusing is the honest answer
            rather than quietly dropping it. */
-        if name == READY_MARKER || name.ends_with(&format!("/{READY_MARKER}")) {
+        /* By the last path COMPONENT, not by "/" in the name: zip 8 hands
+           enclosed_name back with the platform's separator, so on Windows a
+           nested marker reads "app\srbk-apply-me" and a text match on "/"
+           let it through. */
+        if rel.file_name().is_some_and(|f| f == READY_MARKER) {
             return Err("that archive contains a file it is not allowed to carry".to_string());
         }
 

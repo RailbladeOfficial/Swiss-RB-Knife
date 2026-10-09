@@ -80,7 +80,14 @@ test("unpacking an archive is not the same as agreeing to it", () => {
 
   // And an archive cannot carry one, which would arm itself on unpack.
   const unpack = slice("src-tauri/src/data_archive.rs", "fn unpack<", "\n}");
-  assert.match(unpack, /name == READY_MARKER/, "an archive can smuggle in the arming marker");
+  // By file name, at any depth. A text match on "/" let "app\srbk-apply-me"
+  // through once zip 8 started returning Windows separators.
+  assert.match(
+    unpack,
+    /rel\.file_name\(\)\.is_some_and\(\|f\| f == READY_MARKER\)/,
+    "an archive can smuggle in the arming marker",
+  );
+  assert.doesNotMatch(unpack, /ends_with\(&format!\("\/\{READY_MARKER\}"\)\)/, "the marker check relies on a forward slash again");
 });
 
 test("an import replaces the folder by renaming it, never by deleting it", () => {
