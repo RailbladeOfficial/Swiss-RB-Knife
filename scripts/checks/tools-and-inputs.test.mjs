@@ -1325,3 +1325,27 @@ test("Auto-Backup's Summary has an Excluded row while there is an exclusion, and
   assert.match(confirm, /totalSourceFiles - \(excludedTotals\?\.files \?\? 0\)/, "the confirm's fallback counts excluded files");
   assert.match(confirm, /totalSourceBytes - \(excludedTotals\?\.bytes \?\? 0\)/, "the confirm's fallback counts excluded bytes");
 });
+
+test("Auto-Backup refuses an excluded folder that does not exist, and marks one that has gone", () => {
+  /* Before this, an exclusion was only checked for being inside a source, so a
+     typo sat in the list looking like it worked. */
+  const ts = read("src/tool/auto-backup.ts");
+  const check = slice("src/tool/auto-backup.ts", "async function checkExclusion(", "\n}");
+  assert.match(check, /invoke<boolean>\("folder_exists", \{ path \}\)/, "an exclusion is not checked for existing");
+  assert.match(check, /normPath\(p\) === normPath\(path\)/, "a trailing or forward slash slips past the duplicate check");
+  assert.match(check, /isInsideFolder\(path, p\)/, "a folder inside one already excluded is accepted");
+  assert.match(read("src-tauri/src/lib.rs"), /tools::auto_backup::folder_exists,/, "folder_exists is not registered");
+
+  // A row whose folder has gone says so, from the size lookup it already does.
+  assert.match(slice("src/tool/auto-backup.ts", "function renderExcludeList(", "\n}"), /markMissingExclusion\(row, path\);/, "a new exclusion row is never marked");
+  assert.match(slice("src/tool/auto-backup.ts", "async function fetchAndCacheSize(", "\n}"), /missingFolders\.add\(path\)/, "a missing folder is never noticed");
+
+  // checkExclusion answers through a Promise, which is always truthy. A caller
+  // that forgets to wait for it lets every exclusion through unchecked, which
+  // is what the preset editor did when this was first made async.
+  const calls = [...ts.matchAll(/^.*checkExclusion\(.*$/gm)].map((m) => m[0]).filter((l) => !l.includes("function checkExclusion("));
+  assert.ok(calls.length >= 4, "fewer checkExclusion calls than expected; the check below is reading the wrong thing");
+  for (const line of calls) {
+    assert.match(line, /await checkExclusion\(|void checkExclusion\([^;]*$/, `checkExclusion is not waited for: ${line.trim()}`);
+  }
+});

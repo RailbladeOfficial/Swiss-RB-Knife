@@ -1913,6 +1913,7 @@ pub fn run() {
             tools::file_gen::dfg_generate_files,
             // Auto-Backup
             tools::auto_backup::get_folder_stats,
+            tools::auto_backup::folder_exists,
             tools::auto_backup::get_free_space,
             tools::auto_backup::estimate_backup,
             tools::auto_backup::cancel_estimate,

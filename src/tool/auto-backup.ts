@@ -242,6 +242,10 @@ let config: BackupConfig = {
 const sizeCache  = new Map<string, number | null>();
 const statsCache = new Map<string, { files: number; dirs: number } | null>();
 const sizePending = new Set<string>();
+/** Paths whose size lookup found no folder there. Learned from the same
+ *  lookup as the size, so it costs nothing extra; an excluded folder that has
+ *  gone since it was added is marked with it. */
+const missingFolders = new Set<string>();
 let totalSourceBytes = 0;
 let totalSourceFiles = 0;
 let totalSourceDirs  = 0;
@@ -669,10 +673,14 @@ async function fetchAndCacheSize(path: string): Promise<void> {
     const stats = await invoke<FolderStats>("get_folder_stats", { path });
     sizeCache.set(path, stats.bytes);
     statsCache.set(path, { files: stats.files, dirs: stats.dirs });
+    missingFolders.delete(path);
     updateSizeTagForPath(path, stats.bytes);
-  } catch {
+  } catch (e) {
     sizeCache.set(path, 0);
     statsCache.set(path, { files: 0, dirs: 0 });
+    // The two refusals get_folder_stats gives before it reads anything.
+    const msg = String(e);
+    if (msg.includes("does not exist") || msg.includes("not a directory")) missingFolders.add(path);
     updateSizeTagForPath(path, 0);
   } finally {
     sizePending.delete(path);
@@ -695,8 +703,27 @@ function updateSizeTagForPath(path: string, bytes: number | null): void {
       if (row.dataset.path !== path) continue;
       const tag = row.querySelector<HTMLElement>(".ab-list-size");
       if (tag) tag.textContent = bytes === null ? "…" : formatBytes(bytes);
+      if (list === excludeList) markMissingExclusion(row, path);
     }
   }
+}
+
+/** Puts the "Folder not found" badge on an exclusion row, or takes it off,
+ *  from what the last size lookup learned. Just before the size, beside the
+ *  "Not inside a source" badge when both apply. */
+function markMissingExclusion(row: HTMLElement, path: string): void {
+  const missing = missingFolders.has(path);
+  let badge = row.querySelector<HTMLElement>(".ab-list-missing-badge");
+  if (missing && !badge) {
+    badge = document.createElement("span");
+    badge.className   = "ab-list-warn-badge ab-list-missing-badge";
+    badge.textContent = "Folder not found";
+    badge.title       = "Nothing is left out for this one until the folder is back. The backup still runs.";
+    row.insertBefore(badge, row.querySelector(".ab-list-size"));
+  } else if (!missing && badge) {
+    badge.remove();
+  }
+  row.classList.toggle("ab-list-row-warn", missing || !insideASource(path, config.sources));
 }
 
 /**
@@ -1299,6 +1326,7 @@ function renderExcludeList(): void {
     const cached = sizeCache.get(path);
     sizeTag.textContent = (cached === null || cached === undefined) ? "…" : formatBytes(cached);
     row.appendChild(sizeTag);
+    markMissingExclusion(row, path);
     if (!sizeCache.has(path)) void fetchAndCacheSize(path);
 
     const browseBtn = document.createElement("button");
@@ -1309,7 +1337,7 @@ function renderExcludeList(): void {
       if (backupRunning) return;
       const picked = await pickFolder(path);
       if (!picked) return;
-      if (!checkExclusion(picked, config.exclusions.filter((_, j) => j !== i))) return;
+      if (!(await checkExclusion(picked, config.exclusions.filter((_, j) => j !== i)))) return;
       config.exclusions[i] = picked;
       renderExcludeList();
       saveConfig();
@@ -1354,25 +1382,38 @@ function renderExcludeList(): void {
   });
 }
 
-/** The two things an exclusion is refused for when it is added: already being
- *  in the list, and not being inside any source. Toasts the reason and says
- *  false; `others` is the list it is joining, without itself. */
-function checkExclusion(path: string, others: string[], sources: string[] = config.sources): boolean {
-  if (others.some((p) => p.toLowerCase() === path.toLowerCase())) {
+/** What an exclusion is refused for when it is added or edited: already being
+ *  in the list, sitting inside a folder that is already excluded, not being
+ *  inside any source, and not existing. Toasts the reason and says false;
+ *  `others` is the list it is joining, without itself.
+ *
+ *  Paths are compared the way the backend compares them, so a trailing slash
+ *  or a forward slash does not make the same folder look like a new one. */
+async function checkExclusion(path: string, others: string[], sources: string[] = config.sources): Promise<boolean> {
+  if (others.some((p) => normPath(p) === normPath(path))) {
     flash("That folder is already excluded", "error");
+    return false;
+  }
+  const outer = others.find((p) => isInsideFolder(path, p));
+  if (outer) {
+    flash(`That folder is already left out, because ${outer} is excluded.`, "error", 8000);
     return false;
   }
   if (!insideASource(path, sources)) {
     flash("That folder is not inside any source folder, so excluding it would leave nothing out.", "error", 8000);
     return false;
   }
+  if (!(await invoke<boolean>("folder_exists", { path }))) {
+    flash("That folder doesn't exist. Check the path for a typo.", "error", 8000);
+    return false;
+  }
   return true;
 }
 
-function addExclusion(raw: string): void {
+async function addExclusion(raw: string): Promise<void> {
   const path = raw.trim();
   if (!path) { flash("Enter a folder path first", "error"); return; }
-  if (!checkExclusion(path, config.exclusions)) return;
+  if (!(await checkExclusion(path, config.exclusions))) return;
   config.exclusions.push(path);
   excludeInput.value = "";
   renderExcludeList();
@@ -1412,22 +1453,29 @@ function makePathEditable(
   input.select();
 
   let handledByKeydown = false;
+  let settling = false;
 
   function commit(): void {
     const raw = input.value.trim();
     if (!raw || raw === original) { cancel(); return; }
 
-    // An exclusion is held to its own two rules, which include this one.
+    // An exclusion is held to its own rules, which include this one. Checking
+    // that the folder exists asks the back end, so the edit settles a moment
+    // later; `settling` stops a blur in the meantime from committing twice.
     if (listKey === "exclusions") {
-      if (!checkExclusion(raw, config.exclusions.filter((_, i) => i !== index))) {
-        cancel();
-        return;
-      }
-      config.exclusions[index] = raw;
-      renderExcludeList();
-      saveConfig();
-      if (!sizeCache.has(raw)) void fetchAndCacheSize(raw);
-      flash("Excluded folder updated", "success");
+      if (settling) return;
+      settling = true;
+      void checkExclusion(raw, config.exclusions.filter((_, i) => i !== index)).then((ok) => {
+        if (!ok) {
+          cancel();
+          return;
+        }
+        config.exclusions[index] = raw;
+        renderExcludeList();
+        saveConfig();
+        if (!sizeCache.has(raw)) void fetchAndCacheSize(raw);
+        flash("Excluded folder updated", "success");
+      });
       return;
     }
 
@@ -2942,44 +2990,44 @@ function initPresetsModal(): void {
   // Source add
   const srcInput  = document.getElementById("ab-preset-src-input")  as HTMLInputElement;
   document.getElementById("ab-preset-src-add")!.addEventListener("click", () => {
-    addPathToPreset("sources", srcInput.value);
+    void addPathToPreset("sources", srcInput.value);
     srcInput.value = "";
   });
   srcInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { addPathToPreset("sources", srcInput.value); srcInput.value = ""; }
+    if (e.key === "Enter") { void addPathToPreset("sources", srcInput.value); srcInput.value = ""; }
   });
   document.getElementById("ab-preset-src-browse")!.addEventListener("click", async () => {
     const picked = await pickFolder();
-    if (picked) { addPathToPreset("sources", picked); }
+    if (picked) { void addPathToPreset("sources", picked); }
   });
 
   // Destination add
   const dstInput  = document.getElementById("ab-preset-dst-input")  as HTMLInputElement;
   document.getElementById("ab-preset-dst-add")!.addEventListener("click", () => {
-    addPathToPreset("destinations", dstInput.value);
+    void addPathToPreset("destinations", dstInput.value);
     dstInput.value = "";
   });
   dstInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { addPathToPreset("destinations", dstInput.value); dstInput.value = ""; }
+    if (e.key === "Enter") { void addPathToPreset("destinations", dstInput.value); dstInput.value = ""; }
   });
   document.getElementById("ab-preset-dst-browse")!.addEventListener("click", async () => {
     const picked = await pickFolder();
-    if (picked) { addPathToPreset("destinations", picked); }
+    if (picked) { void addPathToPreset("destinations", picked); }
   });
 
   // Exclusion add
   const excInput  = document.getElementById("ab-preset-exc-input")  as HTMLInputElement;
   document.getElementById("ab-preset-exc-add")!.addEventListener("click", () => {
-    addPathToPreset("exclusions", excInput.value);
+    void addPathToPreset("exclusions", excInput.value);
     excInput.value = "";
   });
   excInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { addPathToPreset("exclusions", excInput.value); excInput.value = ""; }
+    if (e.key === "Enter") { void addPathToPreset("exclusions", excInput.value); excInput.value = ""; }
   });
   document.getElementById("ab-preset-exc-browse")!.addEventListener("click", async () => {
     const preset = presets.find(p => p.id === activePresetId);
     const picked = await pickFolder(preset?.sources[0]);
-    if (picked) { addPathToPreset("exclusions", picked); }
+    if (picked) { void addPathToPreset("exclusions", picked); }
   });
 
   // Load into main
@@ -3173,13 +3221,13 @@ function renderPresetPathList(which: PresetPathList, preset: BackupPreset): void
   });
 }
 
-function addPathToPreset(which: PresetPathList, raw: string): void {
+async function addPathToPreset(which: PresetPathList, raw: string): Promise<void> {
   const preset = presets.find(p => p.id === activePresetId);
   if (!preset) return;
   const path = raw.trim();
   if (!path) { flash("Enter a folder path first", "error"); return; }
   // Held to the same rule as the main list, against this preset's sources.
-  if (which === "exclusions" && !checkExclusion(path, preset.exclusions, preset.sources)) return;
+  if (which === "exclusions" && !(await checkExclusion(path, preset.exclusions, preset.sources))) return;
   if (preset[which].includes(path)) { flash("That path is already in this preset", "error"); return; }
   preset[which].push(path);
   savePresets();
@@ -3288,12 +3336,12 @@ export async function initAutoBackup(): Promise<void> {
     if (picked) addDest(picked);
   });
 
-  addExcludeBtn.addEventListener("click", () => addExclusion(excludeInput.value));
-  excludeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addExclusion(excludeInput.value); });
+  addExcludeBtn.addEventListener("click", () => void addExclusion(excludeInput.value));
+  excludeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") void addExclusion(excludeInput.value); });
   browseExcludeBtn.addEventListener("click", async () => {
     // Opens in the first source, since that is where an exclusion has to be.
     const picked = await pickFolder(config.sources[0]);
-    if (picked) addExclusion(picked);
+    if (picked) void addExclusion(picked);
   });
   bindInfoTooltips(
     document.getElementById("ab-face-tool")!,

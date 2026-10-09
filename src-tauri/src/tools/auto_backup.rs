@@ -543,6 +543,18 @@ pub async fn get_folder_stats(path: String) -> Result<FolderStats, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Whether `path` is a folder that exists. Asked when an exclusion is added or
+/// edited, so a typo is refused there rather than sitting in the list looking
+/// like it works. Cheap, unlike get_folder_stats, which walks the whole tree.
+/// Off the main thread all the same: a network path that has gone away can
+/// take seconds to answer.
+#[tauri::command]
+pub async fn folder_exists(path: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || std::path::Path::new(&path).is_dir())
+        .await
+        .unwrap_or(false)
+}
+
 fn get_folder_stats_blocking(path: String) -> Result<FolderStats, String> {
     let root = std::path::Path::new(&path);
     if !root.exists() {
@@ -2391,6 +2403,25 @@ mod exclusion_tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// The check an exclusion has to pass when it is added: a real folder,
+    /// not a file and not a path that was never there.
+    #[test]
+    fn folder_exists_is_true_only_for_a_real_folder() {
+        let dir = std::env::temp_dir().join(format!("srbk-folder-exists-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a-file.txt");
+        std::fs::write(&file, b"x").unwrap();
+        let ask = |p: &std::path::Path| {
+            tauri::async_runtime::block_on(folder_exists(p.to_string_lossy().to_string()))
+        };
+
+        assert!(ask(&dir), "an existing folder was reported missing");
+        assert!(!ask(&file), "a file was taken for a folder");
+        assert!(!ask(&dir.join("never-made")), "a folder that was never made was reported present");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
