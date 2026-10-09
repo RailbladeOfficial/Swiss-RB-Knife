@@ -22,7 +22,10 @@ tauri-build = { version = "2", features = [] }
 serde_json = "1"
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset"] }
+# 2.12.1 is a floor, not a preference: it is the first Tauri 2 release whose
+# windowing layer (tao 0.37) no longer deadlocks when a key is released as the
+# window loses focus. See scripts/checks/dependencies.test.mjs.
+tauri = { version = "2.12.1", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 argon2 = { version = "0.5", features = ["std"] }
 aes-gcm = "0.10"
@@ -82,7 +85,7 @@ ureq = "2"
 # will not let a medium-integrity AI agent write to it. Setting the descriptor
 # is also what narrows the pipe to this one user account, where the default
 # would have admitted Administrators and SYSTEM as well.
-windows = { version = "0.61", features = [
+windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",

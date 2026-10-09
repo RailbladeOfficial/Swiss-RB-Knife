@@ -19,12 +19,12 @@
     "check": "npm run test && npm run test:rust"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2",
+    "@tauri-apps/api": "^2.12.1",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-opener": "^2"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "^2.12.1",
     "@types/node": "^25.6.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.0"
