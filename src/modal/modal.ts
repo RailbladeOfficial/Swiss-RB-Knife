@@ -53,6 +53,11 @@ export interface ModalOptions {
   closeOnBackdrop?: boolean;
   /** Close when Escape is pressed while this modal is the top-most. Default true. */
   closeOnEsc?: boolean;
+  /** Asked first when Escape would close this modal. Returning true means it
+   *  handled the press itself (going back somewhere rather than closing), and
+   *  the close is skipped. For a modal opened from somewhere it should return
+   *  to, where Escape ought to mean the same as its Cancel. */
+  onEscape?: () => boolean;
   /**
    * This modal's tab strip, if it has one. Handing it over means the primitive
    * owns the whole tab lifecycle: it re-activates the current tab on open,
@@ -333,6 +338,7 @@ function bindGlobalListeners(): void {
 
     if (top.escEnabled) {
       e.preventDefault();
+      if (top.handleEscape()) return;
       top.close();
     }
   });
@@ -436,6 +442,11 @@ export class Modal {
   private panel: HTMLElement | null;
   private opts: ModalOptions;
   readonly escEnabled: boolean;
+
+  /** True when the modal's own onEscape took the press. */
+  handleEscape(): boolean {
+    return this.opts.onEscape?.() ?? false;
+  }
 
   /** Where this modal was scrolled to when it stepped aside for a child, or
    *  null when the next open is a fresh one and belongs at the top. See

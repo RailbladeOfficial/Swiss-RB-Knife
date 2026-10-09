@@ -564,6 +564,9 @@ function setCardOwner(card: Card, owner: CardAuthor | undefined): void {
    being what you are looking at. */
 document.addEventListener("keydown", (e) => {
   if (selectedCardIds.size === 0 || currentView !== "board") return;
+  // A modal's Escape belongs to the modal. Either it is still open (this ran
+  // first) or it already took the press (it ran first and said so).
+  if (e.defaultPrevented || document.body.classList.contains("modal-open")) return;
   if (e.key === "Escape") {
     e.preventDefault();
     clearCardSelection();

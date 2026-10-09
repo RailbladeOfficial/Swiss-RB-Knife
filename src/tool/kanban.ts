@@ -8218,6 +8218,14 @@ function getTagEditModal(): Modal {
 
   _tagEditModal = new Modal(document.getElementById("kbTagEditBackdrop")!, {
     closeOnEsc: true,
+    /* Opened from somewhere that named its way back (the right-click Tags
+       menu, the card's tag search), Escape goes back there exactly as Cancel
+       does. Closing outright would drop you out of the flow you came from. */
+    onEscape: () => {
+      if (!tagEditReturn) return false;
+      back();
+      return true;
+    },
     onOpen: () => setTimeout(() => nameInput.focus(), 50),
     onClosed: () => {
       tagEditId = null;

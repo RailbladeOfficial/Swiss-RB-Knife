@@ -2894,9 +2894,24 @@ test("the right-click Tags menu can create a tag and comes back to that category
   assert.match(create, /openTagEditor\(null, categoryId, "board", board, undefined, true\)/, "New Tag is not held to the category");
   assert.match(kbSlice("export function openTagEditor(", "\n}"), /select\.disabled = lockCategory;/, "the category lock is not applied, or sticks to the next open");
 
-  // Cancel and Back come back too; only the X and Escape close outright.
+  // Cancel, Back and Escape all come back; only the X closes outright.
   const editor = kbSlice("function getTagEditModal(", "\n}");
   assert.match(editor, /getElementById\("kbTagEditCancel"\)!\.addEventListener\("click", back\)/, "Cancel does not go back");
+  assert.match(
+    editor,
+    /onEscape: \(\) => \{\s*if \(!tagEditReturn\) return false;\s*back\(\);\s*return true;/,
+    "Escape closes the new tag screen instead of going back like Cancel",
+  );
+  const modal = read("src/modal/modal.ts");
+  assert.match(modal, /if \(top\.handleEscape\(\)\) return;\s*top\.close\(\);/, "the modal never asks onEscape before closing");
+  // And the board's own Escape does not drop the selection under a modal.
+  const keys = read("src/tool/kanban-card-face.ts");
+  const keyAt = keys.indexOf('document.addEventListener("keydown"');
+  assert.match(
+    keys.slice(keyAt, keys.indexOf('if (e.key === "Escape")', keyAt)),
+    /e\.defaultPrevented \|\| document\.body\.classList\.contains\("modal-open"\)/,
+    "Escape in a modal also clears the card selection",
+  );
 
   // A duplicate name in the category is refused rather than made twice.
   assert.match(kbSlice("function saveTagEditor(", "\n}"), /That category already has a tag called/, "a duplicate tag can be created");
