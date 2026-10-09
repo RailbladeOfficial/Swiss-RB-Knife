@@ -68,7 +68,7 @@ dirs = "7"
 # OpenSSL, which needs a Perl toolchain to build on Windows, and the one tool in
 # this app that genuinely needs encryption (Budget) is also the one whose data
 # is bounded and therefore fine as an encrypted JSON file.
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.40", features = ["bundled"] }
 zeroize = "1"
 # Update check — one blocking GET to the GitHub Releases API (see lib.rs
 # check_for_updates). Pinned to 2.x for a stable API; default features bundle a
