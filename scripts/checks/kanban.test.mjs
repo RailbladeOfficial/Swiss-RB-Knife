@@ -2821,3 +2821,28 @@ test("both screens that make cards from outside Kanban offer every option a card
     assert.match(quick, new RegExp(String.raw`\b${key}\b`), `Add Task cannot set ${key}`);
   }
 });
+
+test("a card whose subtasks are all done marks its count, not just the bar (#276)", () => {
+  const face = kbSlice("if (settings.showSubtasks && card.subtasks.length > 0) {", "el.appendChild(wrap);");
+  // Only a finished list is marked: 5/7 stays plain.
+  assert.match(
+    face,
+    /if \(done === card\.subtasks\.length\) \{[^}]*kb-card-sub-count-complete/,
+    "the finished count is not marked, or is marked unconditionally",
+  );
+  assert.match(face, /kb-card-sub-check/, "the finished count has no check mark");
+
+  const css = read("src/tool/kanban.css");
+  const rule = (sel) => {
+    const at = css.indexOf(`\n${sel} {`);
+    assert.notEqual(at, -1, `no CSS rule for ${sel}`);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  assert.match(rule(".kb-card-sub-count-complete"), /var\(--color-success\)/, "the finished count is not the theme's success color");
+  // A solid card's color is arbitrary, so the theme's green may not read on it.
+  assert.doesNotMatch(
+    rule(".kb-card.kb-solid .kb-card-sub-count-complete"),
+    /--color-success/,
+    "a solid card paints the finished count in the theme's green instead of its own ink",
+  );
+});

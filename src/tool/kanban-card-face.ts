@@ -281,6 +281,17 @@ export function buildCardEl(board: Board, card: Card, todayStr: string): HTMLEle
     label.className = "kb-card-sub-count kb-card-count-link";
     label.textContent = `${done}/${card.subtasks.length}`;
     label.title = "Open this card's subtasks";
+    /* The bar alone turning green is easy to miss at 4px tall, and the count
+       is what the eye actually reads, so a finished list marks the count too. */
+    if (done === card.subtasks.length) {
+      label.classList.add("kb-card-sub-count-complete");
+      const check = document.createElement("span");
+      check.className = "kb-card-sub-check";
+      check.textContent = "✓";
+      check.setAttribute("aria-hidden", "true");
+      label.prepend(check);
+      label.title = "All subtasks done. Open this card's subtasks";
+    }
     label.addEventListener("click", (e) => {
       e.stopPropagation();
       openCard(card.id, "subtasks");

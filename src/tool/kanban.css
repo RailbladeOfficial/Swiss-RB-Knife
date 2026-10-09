@@ -882,6 +882,12 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
   background: var(--kb-ink-soft);
 }
 
+/* Full-strength ink rather than the soft wash, so a finished count still
+   stands out from an unfinished one on a solid card. */
+.kb-card.kb-solid .kb-card-sub-count-complete {
+  color: inherit;
+}
+
 .kb-card.kb-solid {
   border-color: var(--kb-ink-border);
 }
@@ -998,6 +1004,15 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
   flex-shrink: 0;
+}
+
+.kb-card-sub-count-complete {
+  color: var(--color-success);
+  font-weight: 700;
+}
+
+.kb-card-sub-check {
+  margin-right: 3px;
 }
 
 /* =============================================================================
