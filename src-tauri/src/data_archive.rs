@@ -777,6 +777,33 @@ mod tests {
         dir
     }
 
+    /* AN EXPORT MADE BEFORE A ZIP LIBRARY UPGRADE HAS TO IMPORT AFTER IT.
+       The fixture was written by write_archive on zip 2, the version every
+       export up to 0.9.0 came from. The round-trip tests above write and read
+       with the same version, so they cannot see a reader that stopped
+       understanding what an older writer produced. Never regenerate it. */
+    #[test]
+    fn an_export_written_by_zip_2_still_imports() {
+        let bytes = include_bytes!("../test-fixtures/export-made-by-zip-2.zip");
+        let mut archive = ZipArchive::new(Cursor::new(&bytes[..])).unwrap();
+        let manifest = read_manifest(&mut archive).unwrap();
+        assert_eq!(manifest.app, APP_TAG);
+        assert_eq!(manifest.file_count, 3);
+
+        let dest = temp_dir("zip2-dest");
+        let (count, _) = unpack(&mut archive, &dest).unwrap();
+        assert_eq!(count, 3);
+        assert_eq!(fs::read(dest.join("settings.json")).unwrap(), br#"{"a":1}"#);
+        let every_byte: Vec<u8> = (0..=255u8).collect();
+        assert_eq!(fs::read(dest.join("budget/budget-data.enc")).unwrap(), every_byte);
+        let big = fs::read(dest.join("kanban/backups/2026-09-06_10-00-00/board.json.bak")).unwrap();
+        assert_eq!(big.len(), 120_000, "a large compressed file came back the wrong size");
+        assert!(big.starts_with(b"the same line again and again"));
+        assert!(!dest.join(MANIFEST).exists());
+
+        let _ = fs::remove_dir_all(&dest);
+    }
+
     #[test]
     fn a_folder_survives_the_round_trip_with_its_shape_intact() {
         let source = temp_dir("round-src");
