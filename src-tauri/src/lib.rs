@@ -23,7 +23,7 @@ use chrono::{Local, TimeZone};
 #[allow(unused_imports)]
 use tauri::Manager;
 use argon2::{
-    password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+    password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier},
     Argon2,
 };
 
@@ -1528,10 +1528,10 @@ fn load_shell_state(app: tauri::AppHandle) -> Result<String, String> {
 #[tauri::command]
 fn save_lock_hash(app: tauri::AppHandle, credential: String) -> Result<(), String> {
     let credential = zeroize::Zeroizing::new(credential);
-    let salt = SaltString::generate(&mut OsRng);
+    // A fresh random salt is made inside hash_password.
     let argon2 = Argon2::default();
     let hash = argon2
-        .hash_password(credential.as_bytes(), &salt)
+        .hash_password(credential.as_bytes())
         .map_err(|e| e.to_string())?
         .to_string();
     atomic_write(&get_data_path(&app, "app/lock.json"), hash.as_bytes())
@@ -1995,14 +1995,13 @@ pub fn run() {
 #[cfg(test)]
 mod lock_hash_tests {
     use super::is_usable_lock_hash as is_usable;
-    use argon2::password_hash::{rand_core::OsRng, PasswordHasher, SaltString};
+    use argon2::password_hash::PasswordHasher;
     use argon2::Argon2;
 
     #[test]
     fn a_real_hash_is_usable() {
-        let salt = SaltString::generate(&mut OsRng);
         let hash = Argon2::default()
-            .hash_password(b"1234", &salt)
+            .hash_password(b"1234")
             .unwrap()
             .to_string();
         assert!(is_usable(&hash));
@@ -2016,9 +2015,8 @@ mod lock_hash_tests {
         // Each of these is a lock.json that EXISTS, which is all the old
         // lock_is_set() checked. Every one of them used to gate the app behind
         // a lock screen that could never be satisfied, with no in-app way out.
-        let salt = SaltString::generate(&mut OsRng);
         let real = Argon2::default()
-            .hash_password(b"1234", &salt)
+            .hash_password(b"1234")
             .unwrap()
             .to_string();
         let truncated = &real[..real.len() / 2];

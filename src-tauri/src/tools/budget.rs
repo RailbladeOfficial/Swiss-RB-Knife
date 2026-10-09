@@ -40,12 +40,11 @@ use std::fs;
 use crate::{backed_up_write_group, get_data_path};
 
 use aes_gcm::{
-    aead::{Aead, KeyInit, OsRng as AesOsRng},
-    Aes256Gcm, Nonce,
+    aead::{Aead, Generate, KeyInit, Nonce},
+    Aes256Gcm,
 };
-use aes_gcm::aead::rand_core::RngCore;
 use argon2::{
-    password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+    password_hash::{phc::PasswordHash, try_generate_salt, PasswordHasher, PasswordVerifier},
     Argon2, Params,
 };
 use serde::{Deserialize, Serialize};
@@ -279,13 +278,11 @@ fn derive_key(password: &str, kdf_salt_hex: &str) -> Result<Zeroizing<[u8; 32]>,
 /// are the nonce" being remembered correctly everywhere that touches it.
 fn encrypt_bytes(key: &[u8; 32], plaintext: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|e| e.to_string())?;
-    let mut nonce_bytes = [0u8; 12];
-    AesOsRng.fill_bytes(&mut nonce_bytes);
-    let nonce = Nonce::from_slice(&nonce_bytes);
+    let nonce = Nonce::<Aes256Gcm>::try_generate().map_err(|e| e.to_string())?;
     let ciphertext = cipher
-        .encrypt(nonce, plaintext)
+        .encrypt(&nonce, plaintext)
         .map_err(|e| e.to_string())?;
-    Ok((nonce_bytes.to_vec(), ciphertext))
+    Ok((nonce.to_vec(), ciphertext))
 }
 
 fn decrypt_bytes(key: &[u8; 32], nonce_bytes: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, String> {
@@ -293,9 +290,9 @@ fn decrypt_bytes(key: &[u8; 32], nonce_bytes: &[u8], ciphertext: &[u8]) -> Resul
         return Err("Invalid nonce length".to_string());
     }
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|e| e.to_string())?;
-    let nonce = Nonce::from_slice(nonce_bytes);
+    let nonce = Nonce::<Aes256Gcm>::try_from(nonce_bytes).map_err(|_| "Invalid nonce length".to_string())?;
     cipher
-        .decrypt(nonce, ciphertext)
+        .decrypt(&nonce, ciphertext)
         .map_err(|_| "Decryption failed: wrong password or corrupted data".to_string())
 }
 
@@ -536,14 +533,13 @@ pub fn budget_enable_encryption(app: tauri::AppHandle, password: String) -> Resu
 
     // One password hash, one KDF salt, generated once, duplicated into both
     // envelopes below rather than referenced from a shared file.
-    let salt = SaltString::generate(&mut OsRng);
     let password_hash = Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map_err(|e| e.to_string())?
         .to_string();
 
-    let mut kdf_salt = [0u8; 16];
-    AesOsRng.fill_bytes(&mut kdf_salt);
+    // 16 random bytes, the length derive_key requires.
+    let kdf_salt = try_generate_salt().map_err(|e| e.to_string())?;
     let kdf_salt_hex = hex::encode(kdf_salt);
 
     let key = derive_key(&password, &kdf_salt_hex)?;
