@@ -552,8 +552,14 @@ pub fn restart_for_import(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
+    /* The relaunched process starts while this one still holds the
+       single-instance claim. This tells it to wait for that claim rather than
+       take this process for a second copy and quit. See single_instance.rs. */
     #[cfg(not(debug_assertions))]
-    app.restart();
+    {
+        std::env::set_var(crate::single_instance::RESTART_ENV, "1");
+        app.restart();
+    }
 }
 
 /// What happened to an armed import at launch, for the front end to say once.
