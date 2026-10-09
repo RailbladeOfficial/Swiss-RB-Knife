@@ -152,3 +152,17 @@ test("every button class either styles something or selects something", () => {
     .sort();
   assert.deepEqual(orphans, [], "these button classes neither style anything nor select anything");
 });
+
+test("suggestion rows keep their height when a long list is capped", () => {
+  /* .app-suggest is a flex column with a max-height. Flex items shrink by
+     default, so without flex-shrink: 0 a list longer than the cap (Time
+     Tracker's Activity list, in practice) squeezed every row into the cap and
+     clipped the names, instead of scrolling. */
+  const css = read("src/core/shell.css");
+  const panel = css.match(/\n\.app-suggest \{([^}]*)\}/);
+  const row = css.match(/\n\.app-suggest-row \{([^}]*)\}/);
+  assert.ok(panel && row, "the suggestion list rules have moved; update this check");
+  if (/display:\s*flex/.test(panel[1])) {
+    assert.match(row[1], /flex-shrink:\s*0|flex:\s*none/, "suggestion rows must not shrink inside the flex panel");
+  }
+});

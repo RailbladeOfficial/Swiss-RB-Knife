@@ -2671,6 +2671,10 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
 }
 
 .app-suggest-row {
+  /* The panel is a flex column, and a flex item shrinks by default. Without
+     this, a list capped at its row limit squeezed every row to fit the cap
+     instead of scrolling, clipping the names top and bottom. */
+  flex-shrink: 0;
   width: 100%;
   padding: 4px 8px;
   border: none;
