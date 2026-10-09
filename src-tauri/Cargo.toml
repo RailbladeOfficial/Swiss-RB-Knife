@@ -57,7 +57,7 @@ image = { version = "0.25", default-features = false, features = [
 ] }
 tauri-plugin-dialog = "2"
 chrono = { version = "0.4", features = ["clock"] }
-dirs = "5"
+dirs = "7"
 # SQLite, bundled: the C source is compiled in, so nothing has to be installed
 # on a build machine and nothing has to be installed on a user's. This is the
 # store for the tools whose records grow without bound (Kanban, Time Tracker,
