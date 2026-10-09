@@ -182,7 +182,9 @@ import {
 import {
   _boardStatsModal,
   _cardStatsModal,
+  _columnStatsModal,
   openBoardStats,
+  openColumnStats,
 } from "./kanban-stats";
 // The card modal and a card's attachments; the biggest of the four. See that
 // file's header for what stayed behind and why the loop is safe.
@@ -2428,6 +2430,7 @@ export function topOpenKanbanModal(): Modal | null {
     _templateEditModal,
     _lightboxModal,
     _cardStatsModal,
+    _columnStatsModal,
     _boardStatsModal,
     _archiveModal,
     _tagEditModal,
@@ -3736,6 +3739,7 @@ function buildColumn(
         },
       },
       { label: "Sort Cards", submenu: columnSortMenu(board, column) },
+      { label: "Column Stats", onClick: () => openColumnStats(board, column) },
       { label: "Column Settings…", onClick: () => openColumnEditor(board, column) },
       {
         label: "Archive All Cards Here",

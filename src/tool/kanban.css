@@ -1608,6 +1608,23 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
   gap: 4px;
 }
 
+.kb-stats-subheading {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* A Board Stats column row opens that column's stats. */
+.kb-stat-row-link {
+  cursor: pointer;
+}
+
+.kb-stat-row-link:hover,
+.kb-stat-row-link:focus-visible {
+  background: var(--color-hover);
+}
+
 .kb-stats-tag-count {
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;

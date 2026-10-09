@@ -24,10 +24,15 @@ import { today } from "../core/timestamp";
 import type {
   Board,
   Card,
+  Column,
+  ScaleLevel,
+  Tag,
 } from "./kanban-model";
 import {
   archivedCardsOnBoard,
   createdDay,
+  effortLabel,
+  effortLevels,
   dayDiff,
   describeDays,
   formatDate,
@@ -36,16 +41,20 @@ import {
   isDueSoon,
   isOverdue,
   liveCardsOnBoard,
+  priorityLabel,
+  priorityLevels,
   stageOrderWarning,
 } from "./kanban";
 import {
   authorLabel,
+  NO_LEVEL,
 } from "./kanban-model";
 import { buildTagChip } from "./kanban-card-face";
 import { getCardModal, openCard } from "./kanban-card";
 
 export let _cardStatsModal: Modal | null = null;
 export let _boardStatsModal: Modal | null = null;
+export let _columnStatsModal: Modal | null = null;
 
 export interface StatRow {
   label: string;
@@ -415,6 +424,22 @@ export function openBoardStats(board: Board): void {
     note.textContent = over ? "over the limit" : column.wipLimit === null ? "no limit" : "";
     line.appendChild(note);
 
+    // The way into Column Stats that does not need a right-click.
+    line.classList.add("kb-stat-row-link");
+    line.tabIndex = 0;
+    line.title = `Open ${column.title} stats`;
+    const openIt = () => {
+      _boardStatsModal!.close({ handoff: true });
+      openColumnStats(board, column, { backToBoard: true });
+    };
+    line.addEventListener("click", openIt);
+    line.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openIt();
+      }
+    });
+
     table.appendChild(line);
   }
   body.appendChild(table);
@@ -431,23 +456,172 @@ export function openBoardStats(board: Board): void {
     tagHeading.textContent = "Tags in use";
     body.appendChild(tagHeading);
 
-    const tagWrap = document.createElement("div");
-    tagWrap.className = "kb-stats-tags";
     const ordered = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    const tagged: [Tag, number][] = [];
     for (const [tagId, count] of ordered) {
       const tag = getTag(tagId);
-      if (!tag) continue;
-      const wrap = document.createElement("span");
-      wrap.className = "kb-stats-tag";
-      wrap.appendChild(buildTagChip(tag, board.tagCategories, { showCategory: true }));
-      const n = document.createElement("span");
-      n.className = "kb-stats-tag-count";
-      n.textContent = `× ${count}`;
-      wrap.appendChild(n);
-      tagWrap.appendChild(wrap);
+      if (tag) tagged.push([tag, count]);
     }
-    body.appendChild(tagWrap);
+    body.appendChild(buildTagCounts(tagged, board, true));
   }
 
   getBoardStatsModal().open();
+}
+
+/** Tag chips, each followed by how many cards wear it. */
+function buildTagCounts(entries: [Tag, number][], board: Board, showCategory: boolean): HTMLElement {
+  const tagWrap = document.createElement("div");
+  tagWrap.className = "kb-stats-tags";
+  for (const [tag, count] of entries) {
+    const wrap = document.createElement("span");
+    wrap.className = "kb-stats-tag";
+    wrap.appendChild(buildTagChip(tag, board.tagCategories, { showCategory }));
+    const n = document.createElement("span");
+    n.className = "kb-stats-tag-count";
+    n.textContent = `× ${count}`;
+    wrap.appendChild(n);
+    tagWrap.appendChild(wrap);
+  }
+  return tagWrap;
+}
+
+/* =============================================================================
+   COLUMN STATS
+   What one column is holding, by priority, effort and tag. Only what is in
+   use is listed, and the two ladders keep their own order (Trivial to
+   Critical, Tiny to Huge) rather than sorting by count, so a column reads
+   the same way round every time it is opened.
+============================================================================= */
+
+export interface LevelCount {
+  label: string;
+  count: number;
+}
+
+export interface TagCategoryCount {
+  category: string;
+  tags: [Tag, number][];
+}
+
+export interface ColumnStats {
+  total: number;
+  priority: LevelCount[];
+  effort: LevelCount[];
+  tags: TagCategoryCount[];
+}
+
+/** Counts per rung in ladder order, then "none" last. A card on a rung this
+ *  install no longer has counts as none, which is what every other part of
+ *  the tool already treats it as. */
+function countLevels(
+  cards: Card[],
+  levelOf: (c: Card) => string,
+  ladder: ScaleLevel[],
+  noneLabel: string,
+): LevelCount[] {
+  const known = new Set(ladder.map((l) => l.id));
+  const out: LevelCount[] = [];
+  for (const level of ladder) {
+    const count = cards.filter((c) => levelOf(c) === level.id).length;
+    if (count > 0) out.push({ label: level.name, count });
+  }
+  const none = cards.filter((c) => !known.has(levelOf(c))).length;
+  if (none > 0) out.push({ label: noneLabel, count: none });
+  return out;
+}
+
+export function computeColumnStats(board: Board, column: Column): ColumnStats {
+  const inColumn = liveCardsOnBoard(board.id).filter((c) => c.columnId === column.id);
+
+  const tagCounts = new Map<string, number>();
+  for (const card of inColumn) {
+    for (const id of card.tagIds) tagCounts.set(id, (tagCounts.get(id) ?? 0) + 1);
+  }
+  // Categories in rank order, tags in the board's own order within each.
+  const tags: TagCategoryCount[] = [];
+  for (const category of board.tagCategories) {
+    const inCat: [Tag, number][] = [];
+    for (const tag of board.tags) {
+      if (tag.categoryId !== category.id) continue;
+      const count = tagCounts.get(tag.id) ?? 0;
+      if (count > 0) inCat.push([tag, count]);
+    }
+    if (inCat.length > 0) tags.push({ category: category.name, tags: inCat });
+  }
+
+  return {
+    total: inColumn.length,
+    priority: countLevels(inColumn, (c) => c.priority, priorityLevels(), priorityLabel(NO_LEVEL)),
+    effort: countLevels(inColumn, (c) => c.effort, effortLevels(), effortLabel(NO_LEVEL)),
+    tags,
+  };
+}
+
+/** Where Back goes, or null when it was opened from the board itself. */
+let columnStatsBackBoard: Board | null = null;
+
+function getColumnStatsModal(): Modal {
+  if (!_columnStatsModal) {
+    _columnStatsModal = new Modal(document.getElementById("kbColumnStatsBackdrop")!, {
+      closeOnEsc: true,
+      onClosed: () => {
+        columnStatsBackBoard = null;
+      },
+    });
+    document
+      .getElementById("kbColumnStatsClose")!
+      .addEventListener("click", () => _columnStatsModal!.close());
+    document.getElementById("kbColumnStatsBack")!.addEventListener("click", () => {
+      const back = columnStatsBackBoard;
+      _columnStatsModal!.close({ handoff: true });
+      if (back) openBoardStats(back);
+    });
+  }
+  return _columnStatsModal;
+}
+
+export function openColumnStats(board: Board, column: Column, opts: { backToBoard?: boolean } = {}): void {
+  const modal = getColumnStatsModal();
+  columnStatsBackBoard = opts.backToBoard ? board : null;
+  document.getElementById("kbColumnStatsBack")!.style.display = opts.backToBoard ? "" : "none";
+  document.getElementById("kbColumnStatsTitle")!.textContent = `${column.title} · Stats`;
+  const body = document.getElementById("kbColumnStatsBody")!;
+  body.replaceChildren();
+
+  const stats = computeColumnStats(board, column);
+  if (stats.total === 0) {
+    const empty = document.createElement("p");
+    empty.className = "subhint";
+    empty.textContent = "No cards in this column.";
+    body.appendChild(empty);
+    modal.open();
+    return;
+  }
+
+  const heading = (text: string) => {
+    const h = document.createElement("p");
+    h.className = "kb-stats-heading";
+    h.textContent = text;
+    body.appendChild(h);
+  };
+  const levelTable = (levels: LevelCount[]) =>
+    buildStatTable(levels.map((l) => ({ label: l.label, value: String(l.count) })));
+
+  body.appendChild(buildStatTable([{ label: "Cards", value: String(stats.total) }]));
+  heading("Priority");
+  body.appendChild(levelTable(stats.priority));
+  heading("Effort");
+  body.appendChild(levelTable(stats.effort));
+  if (stats.tags.length > 0) {
+    heading("Tags");
+    for (const group of stats.tags) {
+      const cat = document.createElement("p");
+      cat.className = "kb-stats-subheading";
+      cat.textContent = group.category;
+      body.appendChild(cat);
+      body.appendChild(buildTagCounts(group.tags, board, false));
+    }
+  }
+
+  modal.open();
 }

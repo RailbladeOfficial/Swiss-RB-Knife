@@ -2846,3 +2846,32 @@ test("a card whose subtasks are all done marks its count, not just the bar (#276
     "a solid card paints the finished count in the theme's green instead of its own ink",
   );
 });
+
+test("Column Stats opens from the column menu and from Board Stats, and counts only what is used (#283)", () => {
+  // Reachable from the column header's right-click, beside Sort Cards...
+  const menu = kbSlice('{ label: "Sort Cards", submenu: columnSortMenu(board, column) },', "Column Settings");
+  assert.match(menu, /label: "Column Stats", onClick: \(\) => openColumnStats\(board, column\)/, "no Column Stats row next to Sort Cards");
+  // ...and without one: a Board Stats column row opens it, with Back to Board Stats.
+  const boardStats = kbSlice("export function openBoardStats(", "\n}");
+  assert.match(boardStats, /openColumnStats\(board, column, \{ backToBoard: true \}\)/, "Board Stats rows do not open Column Stats");
+  const open = kbSlice("export function openColumnStats(", "\n}");
+  assert.match(open, /kbColumnStatsBack"\)!\.style\.display = opts\.backToBoard \? "" : "none"/, "Back shows when there is nowhere to go back to");
+
+  // Ladder order, unused rungs left out, and None last and only when used.
+  const levels = kbSlice("function countLevels(", "\n}");
+  assert.match(levels, /for \(const level of ladder\)[\s\S]*if \(count > 0\) out\.push/, "levels are not walked in ladder order, or unused ones are listed");
+  assert.match(levels, /if \(none > 0\) out\.push\(\{ label: noneLabel/, "None is listed even when every card has a level");
+
+  // Live cards in THIS column only: archived and other columns do not count.
+  const compute = kbSlice("export function computeColumnStats(", "\n}");
+  assert.match(compute, /liveCardsOnBoard\(board\.id\)\.filter\(\(c\) => c\.columnId === column\.id\)/, "Column Stats counts archived cards or other columns");
+  // Tags grouped under their category, in the board's order, unused left out.
+  assert.match(compute, /for \(const category of board\.tagCategories\)[\s\S]*if \(count > 0\) inCat\.push/, "tags are not grouped by category, or unused tags are listed");
+
+  // The modal exists and is in the tool's Escape stack.
+  const ids = htmlIds();
+  for (const id of ["kbColumnStatsBackdrop", "kbColumnStatsBack", "kbColumnStatsClose", "kbColumnStatsTitle", "kbColumnStatsBody"]) {
+    assert.ok(ids.has(id), `index.html has no #${id}`);
+  }
+  assert.match(kbSlice("export function topOpenKanbanModal(", "\n}"), /_columnStatsModal/, "Column Stats is missing from the open-modal stack");
+});
