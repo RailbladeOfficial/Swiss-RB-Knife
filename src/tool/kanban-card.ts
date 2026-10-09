@@ -2868,6 +2868,10 @@ export function cardTagMenu(
    *  the card face carries the chips too. Defaults to the card modal's row,
    *  which is where this menu has always been used from. */
   afterChange: () => void = () => renderCardTags(card),
+  /** Adds a "Create…" row to each active category's list. The board's
+   *  right-click menu passes it; the open card has its own way to make a tag
+   *  from its search box. */
+  onCreate?: (categoryId: string) => void,
 ): MenuItem[] {
   const items: MenuItem[] = [];
 
@@ -2884,7 +2888,9 @@ export function cardTagMenu(
     const catTags = tags.filter(
       (t) => t.categoryId === category.id && (t.status === "active" || card.tagIds.includes(t.id)),
     );
-    if (catTags.length === 0) continue;
+    // An empty category is still listed when a tag can be made in it.
+    const canCreate = onCreate !== undefined && category.status === "active";
+    if (catTags.length === 0 && !canCreate) continue;
 
     const on = catTags.filter((t) => card.tagIds.includes(t.id)).length;
     items.push({
@@ -2893,7 +2899,7 @@ export function cardTagMenu(
       // menu, so the drill-down has to be found again by something that does
       // not. Without this, ticking a tag closed the menu.
       key: `tagcat:${category.id}`,
-      submenu: catTags.map((tag) => ({
+      submenu: catTags.map((tag): MenuItem => ({
         // A tick rather than a checkbox: MenuItem draws plain text, and the
         // mark has to survive being read at a glance in a list of twenty.
         label: `${card.tagIds.includes(tag.id) ? "\u2713 " : "\u2007 "}${tag.name}`,
@@ -2911,7 +2917,11 @@ export function cardTagMenu(
           stampCard(card);
           afterChange();
         },
-      })),
+      })).concat(
+        canCreate
+          ? [{ separator: true }, { label: "Create\u2026", onClick: () => onCreate!(category.id) }]
+          : [],
+      ),
     });
   }
 

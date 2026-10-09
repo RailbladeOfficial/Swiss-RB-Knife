@@ -2875,3 +2875,36 @@ test("Column Stats opens from the column menu and from Board Stats, and counts o
   }
   assert.match(kbSlice("export function topOpenKanbanModal(", "\n}"), /_columnStatsModal/, "Column Stats is missing from the open-modal stack");
 });
+
+test("the right-click Tags menu can create a tag and comes back to that category's list with the selection kept (#284)", () => {
+  // Both card menus offer Create… at the foot of each active category.
+  const bulk = kbSlice("function bulkCardMenu(", "\nfunction boardCardMenu(");
+  assert.match(bulk, /key: `tagcat:\$\{category\.id\}`/, "the selection menu's categories have no stable key to come back to");
+  assert.match(bulk, /label: "Create\\u2026", onClick: \(\) => createTagFromMenu\(boardId, category\.id, reopen\)/, "the selection menu has no Create row");
+  const single = kbSlice("function boardCardMenu(", "\n}");
+  assert.match(single, /createTagFromMenu\(board\.id, categoryId, reopen\)/, "the single-card menu has no Create row");
+  const shared = kbSlice("export function cardTagMenu(", "\n}");
+  assert.match(shared, /canCreate = onCreate !== undefined && category\.status === "active"/, "Create is offered in a retired category, or in the card modal");
+
+  // Held to the category, comes back to it, selection restored, nothing applied.
+  const create = kbSlice("function createTagFromMenu(", "\n}");
+  assert.match(create, /snapshotCardSelection\(\)/, "the selection is not kept across the trip");
+  assert.match(create, /restoreSelection\(\);[\s\S]*reopen\(\["Tags", `tagcat:\$\{categoryId\}`\]\)/, "it does not come back to that category's list");
+  assert.match(create, /\}, null\);/, "creating the tag also puts it on the cards");
+  assert.match(create, /openTagEditor\(null, categoryId, "board", board, undefined, true\)/, "New Tag is not held to the category");
+  assert.match(kbSlice("export function openTagEditor(", "\n}"), /select\.disabled = lockCategory;/, "the category lock is not applied, or sticks to the next open");
+
+  // Cancel and Back come back too; only the X and Escape close outright.
+  const editor = kbSlice("function getTagEditModal(", "\n}");
+  assert.match(editor, /getElementById\("kbTagEditCancel"\)!\.addEventListener\("click", back\)/, "Cancel does not go back");
+
+  // A duplicate name in the category is refused rather than made twice.
+  assert.match(kbSlice("function saveTagEditor(", "\n}"), /That category already has a tag called/, "a duplicate tag can be created");
+
+  // The menu reopens where it was, from the same builder, already drilled in.
+  const at = kbSlice("function cardMenuAt(", "\n}");
+  assert.match(at, /openMenu\(at, \(\) => cardMenuAt\(card, at\), \{ trail \}\)/, "the menu does not reopen at the same spot");
+  const menu = read("src/menu/menu.ts");
+  assert.match(menu, /const trail: string\[\] = \[\.\.\.\(opts\.trail \?\? \[\]\)\];/, "openMenu ignores the trail it is given");
+  assert.match(menu, /if \(!level \|\| level\.length === 0\) trail\.length = 0;/, "a trail that leads nowhere does not fall back to the top");
+});

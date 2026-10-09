@@ -24,7 +24,7 @@
 ============================================================================= */
 
 import { flash } from "../core/shell";
-import { attachMenu, isTextEntry, type MenuItem } from "../menu/menu";
+import { attachMenu, isTextEntry, openMenu, type MenuItem } from "../menu/menu";
 import { richTextToPlain } from "../core/rich-text";
 import type {
   Board,
@@ -58,6 +58,7 @@ import {
   kbConfirm,
   moveCardToBoard,
   moveCardToColumn,
+  openTagEditor,
   orderedCardTags,
   priorityChoices,
   priorityColorOf,
@@ -70,6 +71,8 @@ import {
   resolveCardColor,
   selectedCardIds,
   selectedCards,
+  setTagEditHandoff,
+  snapshotCardSelection,
   stampCard,
   stepCardSelection,
   tagColor,
@@ -381,13 +384,20 @@ export function buildCardEl(board: Board, card: Card, todayStr: string): HTMLEle
      anywhere else drops it and behaves as it always did. Silently acting on a
      selection you had forgotten about is the failure worth avoiding here, and
      the menu says how many it is about to touch. */
-  attachMenu(el, () =>
-    selectedCardIds.size > 1 && selectedCardIds.has(card.id)
-      ? bulkCardMenu(selectedCards())
-      : (clearCardSelection(), boardCardMenu(card)),
-  );
+  attachMenu(el, (e) => cardMenuAt(card, { x: e.clientX, y: e.clientY }));
   attachCardDragHandlers(board, el, card);
   return el;
+}
+
+/** A card's right-click menu, opened at `at`. Carries its own way to reopen
+ *  there, so a row that leaves for a modal can come back to where it was. */
+function cardMenuAt(card: Card, at: { x: number; y: number }): MenuItem[] {
+  const reopen: ReopenMenu = (trail) => openMenu(at, () => cardMenuAt(card, at), { trail });
+  if (selectedCardIds.size > 1 && selectedCardIds.has(card.id)) {
+    return bulkCardMenu(selectedCards(), reopen);
+  }
+  clearCardSelection();
+  return boardCardMenu(card, reopen);
 }
 
 /**
@@ -573,6 +583,26 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+/** Where a card menu reopens after a trip out to a modal: at the same spot,
+ *  already drilled down to the rows named. */
+type ReopenMenu = (trail: string[]) => void;
+
+/** The Tags menu's "Create…" row. Opens New Tag held to that category, and
+ *  comes back, saved or canceled, to that category's list with the new tag
+ *  in it and the same cards selected. Creating a tag does not put it on
+ *  anything: picking it from the list is the next step, as with any tag. */
+function createTagFromMenu(boardId: string, categoryId: string, reopen: ReopenMenu): void {
+  const board = getBoard(boardId);
+  if (!board) return;
+  const restoreSelection = snapshotCardSelection();
+  setTagEditHandoff(() => {
+    restoreSelection();
+    renderAll();
+    reopen(["Tags", `tagcat:${categoryId}`]);
+  }, null);
+  openTagEditor(null, categoryId, "board", board, undefined, true);
+}
+
 /** Deletes everything selected, once confirmed. Shared by the menu's Delete
  *  Cards and the Delete key, so the two can never ask different questions. */
 function confirmDeleteSelection(): void {
@@ -606,7 +636,7 @@ function confirmDeleteSelection(): void {
   );
 }
 
-function bulkCardMenu(selection: Card[]): MenuItem[] {
+function bulkCardMenu(selection: Card[], reopen: ReopenMenu): MenuItem[] {
   const count = selection.length;
   const boardId = selection[0]?.boardId ?? currentBoardId;
   const board = getBoard(boardId);
@@ -698,11 +728,15 @@ function bulkCardMenu(selection: Card[]): MenuItem[] {
           t.categoryId === category.id &&
           (t.status === "active" || selection.some((c) => c.tagIds.includes(t.id))),
       );
-      if (catTags.length === 0) continue;
+      // An empty category is still listed when a tag can be made in it.
+      const canCreate = category.status === "active";
+      if (catTags.length === 0 && !canCreate) continue;
 
       tagItems.push({
         label: category.name,
-        submenu: catTags.map((tag) => {
+        // What the Create row comes back to; see createTagFromMenu.
+        key: `tagcat:${category.id}`,
+        submenu: catTags.map((tag): MenuItem => {
           const on = selection.filter((c) => c.tagIds.includes(tag.id)).length;
           /* Three states, not two: a figure space for none, a tick for all,
              and a dash for some, all the same width so the names line up. */
@@ -748,7 +782,11 @@ function bulkCardMenu(selection: Card[]): MenuItem[] {
               );
             },
           };
-        }),
+        }).concat(
+          canCreate
+            ? [{ separator: true }, { label: "Create\u2026", onClick: () => createTagFromMenu(boardId, category.id, reopen) }]
+            : [],
+        ),
       });
     }
 
@@ -837,7 +875,7 @@ function bulkCardMenu(selection: Card[]): MenuItem[] {
   ];
 }
 
-function boardCardMenu(card: Card): MenuItem[] {
+function boardCardMenu(card: Card, reopen: ReopenMenu): MenuItem[] {
   const board = getBoard(card.boardId);
 
   const priorityItems: MenuItem[] = priorityChoices().map((p) => ({
@@ -872,7 +910,9 @@ function boardCardMenu(card: Card): MenuItem[] {
   // a tick beside what is on, because it is the same question asked from a
   // different place.
   const tagItems: MenuItem[] = board
-    ? cardTagMenu(card, board.tagCategories, board.tags, () => renderAll())
+    ? cardTagMenu(card, board.tagCategories, board.tags, () => renderAll(), (categoryId) =>
+        createTagFromMenu(board.id, categoryId, reopen),
+      )
     : [];
 
   const columnItems: MenuItem[] = (board?.columns ?? []).map((col) => ({

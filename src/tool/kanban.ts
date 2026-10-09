@@ -4437,6 +4437,21 @@ export function clearCardSelection(redraw = true): void {
   if (redraw) renderBoardView();
 }
 
+/** The selection as it stands, and a way to put it back. For a trip through a
+ *  modal that should come back to the same cards selected: Escape in any
+ *  modal also reaches the board's own Escape, which drops the selection. */
+export function snapshotCardSelection(): () => void {
+  const ids = [...selectedCardIds];
+  const anchor = selectionAnchorId;
+  const focus = selectionFocusId;
+  return () => {
+    selectedCardIds = new Set(ids);
+    selectionAnchorId = anchor;
+    selectionFocusId = focus;
+    pruneCardSelection();
+  };
+}
+
 /** After a bulk action: the cards still on screen stay selected, and the ones
  *  the action took off it (archived, deleted, moved to another board, or now
  *  hidden by a filter) leave the selection. Doesn't redraw; the caller does. */
@@ -8312,6 +8327,10 @@ export function openTagEditor(
    *  typed into it, so "the tag I wanted does not exist" and "make it" are one
    *  gesture rather than two screens and a retype. */
   startName?: string,
+  /** Holds the category where it was set. The right-click menu's Create row
+   *  passes this: it was opened from one category's list and goes back to
+   *  that list, so a tag saved into another category would not be there. */
+  lockCategory = false,
 ): void {
   tagEditScope = scope;
   tagEditBoardId = board?.id ?? null;
@@ -8336,6 +8355,7 @@ export function openTagEditor(
   }
   const targetCategory = tag?.categoryId ?? categoryId ?? categories[0].id;
   select.value = targetCategory;
+  select.disabled = lockCategory;
 
   const nameInput = document.getElementById("kbTagNameInput") as HTMLInputElement;
   const colorInput = document.getElementById("kbTagColorInput") as HTMLInputElement;

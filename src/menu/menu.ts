@@ -274,8 +274,13 @@ export function isMenuOpen(): boolean {
  *  makes that possible. */
 export type MenuItems = MenuItem[] | (() => MenuItem[]);
 
-/** Opens a menu at `anchor`. Replaces any menu already open. */
-export function openMenu(anchor: MenuAnchor, items: MenuItems): void {
+/** Opens a menu at `anchor`. Replaces any menu already open.
+ *
+ *  `trail` opens it already drilled down, as the row keys to follow from the
+ *  top (each row's `key`, else its label). For a flow that leaves the menu for
+ *  a modal and comes back to the list it left from. A trail that no longer
+ *  leads anywhere opens at the top instead. */
+export function openMenu(anchor: MenuAnchor, items: MenuItems, opts: { trail?: string[] } = {}): void {
   closeMenu();
 
   const build: () => MenuItem[] = typeof items === "function" ? items : () => items;
@@ -309,7 +314,7 @@ export function openMenu(anchor: MenuAnchor, items: MenuItems): void {
      holding belong to the old one. So the path is re-walked by something the
      two trees have in common: each row's key, which is its label unless the
      label changes on the click itself (see MenuItem.key). */
-  const trail: string[] = [];
+  const trail: string[] = [...(opts.trail ?? [])];
 
   /** The level `trail` points at, built fresh from the caller each time.
    *  Null when a rebuild no longer has that submenu in it, which is the
@@ -442,6 +447,17 @@ export function openMenu(anchor: MenuAnchor, items: MenuItems): void {
   // math need the menu's real measured size, which does not exist until it is
   // in the document.
   document.body.appendChild(menu);
+  if (trail.length > 0) {
+    // Checked on the tree the first draw will use, so the builder still runs
+    // once per opening.
+    const tree = buildOnce();
+    firstBuild = tree;
+    let level: MenuItem[] | undefined = tree;
+    for (const step of trail) {
+      level = level?.find((i) => !i.separator && (i.key ?? i.label) === step && i.submenu)?.submenu;
+    }
+    if (!level || level.length === 0) trail.length = 0;
+  }
   render();
 
   openMenuEl = menu;
