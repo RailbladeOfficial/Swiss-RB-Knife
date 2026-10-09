@@ -1337,7 +1337,7 @@ test("Auto-Backup refuses an excluded folder that does not exist, and marks one 
   assert.match(read("src-tauri/src/lib.rs"), /tools::auto_backup::folder_exists,/, "folder_exists is not registered");
 
   // A row whose folder has gone says so, from the size lookup it already does.
-  assert.match(slice("src/tool/auto-backup.ts", "function renderExcludeList(", "\n}"), /markMissingExclusion\(row, path\);/, "a new exclusion row is never marked");
+  assert.match(slice("src/tool/auto-backup.ts", "function renderExcludeList(", "\n}"), /markMissingFolder\(row, path\);/, "a new exclusion row is never marked");
   assert.match(slice("src/tool/auto-backup.ts", "async function fetchAndCacheSize(", "\n}"), /missingFolders\.add\(path\)/, "a missing folder is never noticed");
 
   // checkExclusion answers through a Promise, which is always truthy. A caller
@@ -1348,4 +1348,27 @@ test("Auto-Backup refuses an excluded folder that does not exist, and marks one 
   for (const line of calls) {
     assert.match(line, /await checkExclusion\(|void checkExclusion\([^;]*$/, `checkExclusion is not waited for: ${line.trim()}`);
   }
+});
+
+test("Auto-Backup refuses a source folder that does not exist, and Run refuses one that has gone", () => {
+  /* A missing source used to read as 0 B and only fail once robocopy ran. */
+  const ts = read("src/tool/auto-backup.ts");
+  assert.match(slice("src/tool/auto-backup.ts", "async function sourceExists(", "\n}"), /invoke<boolean>\("folder_exists", \{ path \}\)/, "a source is not checked for existing");
+  assert.match(slice("src/tool/auto-backup.ts", "async function addSource(", "\n}"), /await sourceExists\(path\)/, "adding a source skips the check");
+  assert.match(slice("src/tool/auto-backup.ts", "function makePathEditable(", "\n}"), /sourceExists\(raw\)/, "editing a source skips the check");
+  assert.match(slice("src/tool/auto-backup.ts", "async function addPathToPreset(", "\n}"), /which === "sources" && !\(await sourceExists\(path\)\)/, "a preset's sources skip the check");
+
+  // Same Promise trap as checkExclusion: a caller that does not wait lets everything through.
+  for (const line of [...ts.matchAll(/^.*sourceExists\(.*$/gm)].map((m) => m[0]).filter((l) => !l.includes("function sourceExists("))) {
+    assert.match(line, /await sourceExists\(|void sourceExists\([^;]*$/, `sourceExists is not waited for: ${line.trim()}`);
+  }
+
+  // Source rows get the same "Folder not found" badge as excluded ones.
+  assert.match(slice("src/tool/auto-backup.ts", "function renderSourceList(", "\n}"), /markMissingFolder\(row, src\);/, "a missing source is never marked");
+
+  // The Run button's check, off the main thread because it touches the disk.
+  const rs = read("src-tauri/src/tools/auto_backup.rs");
+  const validate = rs.slice(rs.indexOf("pub async fn validate_backup_config("), rs.indexOf("fn sources_exist("));
+  assert.match(validate, /spawn_blocking/, "validate_backup_config touches the disk on the main thread");
+  assert.match(validate, /sources_exist\(&sources\)/, "Run does not refuse a missing source");
 });

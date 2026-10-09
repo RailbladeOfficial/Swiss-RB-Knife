@@ -855,14 +855,39 @@ fn partial_dest_of(source_file: &str, source_root: &str, dest_root: &str) -> Opt
 /// Validates a source/destination configuration without running anything,
 /// exposed so the frontend can refuse the Run button BEFORE showing the
 /// confirmation modal, instead of letting the user click Proceed into an
-/// immediate error. Pure string checks; effectively instant.
+/// immediate error.
+///
+/// Also refuses a source folder that does not exist. That one touches the
+/// disk, which is why this runs off the main thread: a source on a network
+/// share that has gone away can take seconds to answer, and on the main
+/// thread that would freeze the window for as long. run_backup does not
+/// repeat it: robocopy refuses a missing source on its own, before it copies
+/// or deletes anything, so this is about saying so up front, not safety.
 #[tauri::command]
-pub fn validate_backup_config(
+pub async fn validate_backup_config(
     sources: Vec<String>,
     destinations: Vec<String>,
     exclusions: Vec<String>,
 ) -> Result<(), String> {
-    validate_backup_paths(&sources, &destinations, &exclusions)
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_backup_paths(&sources, &destinations, &exclusions)?;
+        sources_exist(&sources)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The first source folder that is not there, as the error the Run button
+/// shows. Kept apart from validate_backup_paths, which compares paths as
+/// strings only and is tested on paths that do not exist.
+fn sources_exist(sources: &[String]) -> Result<(), String> {
+    match sources.iter().find(|s| !std::path::Path::new(s).is_dir()) {
+        Some(missing) => Err(format!(
+            "Source error: '{}' doesn't exist. Check the path, or remove it from the sources.",
+            missing
+        )),
+        None => Ok(()),
+    }
 }
 
 /// The /XD switch for one source: every exclusion that sits inside it, as a
@@ -2420,6 +2445,14 @@ mod exclusion_tests {
         assert!(ask(&dir), "an existing folder was reported missing");
         assert!(!ask(&file), "a file was taken for a folder");
         assert!(!ask(&dir.join("never-made")), "a folder that was never made was reported present");
+
+        // The Run button's check: every source has to be a folder that exists.
+        let real = dir.to_string_lossy().to_string();
+        let gone = dir.join("never-made").to_string_lossy().to_string();
+        assert!(sources_exist(&[real.clone()]).is_ok(), "an existing source was refused");
+        let err = sources_exist(&[real, gone.clone()]).unwrap_err();
+        assert!(err.contains(&gone), "the error does not name the missing source: {err}");
+        assert!(sources_exist(&[file.to_string_lossy().to_string()]).is_err(), "a file was accepted as a source");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

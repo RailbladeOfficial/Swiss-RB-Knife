@@ -703,27 +703,30 @@ function updateSizeTagForPath(path: string, bytes: number | null): void {
       if (row.dataset.path !== path) continue;
       const tag = row.querySelector<HTMLElement>(".ab-list-size");
       if (tag) tag.textContent = bytes === null ? "…" : formatBytes(bytes);
-      if (list === excludeList) markMissingExclusion(row, path);
+      markMissingFolder(row, path);
     }
   }
 }
 
-/** Puts the "Folder not found" badge on an exclusion row, or takes it off,
- *  from what the last size lookup learned. Just before the size, beside the
- *  "Not inside a source" badge when both apply. */
-function markMissingExclusion(row: HTMLElement, path: string): void {
+/** Puts the "Folder not found" badge on a source or exclusion row, or takes
+ *  it off, from what the last size lookup learned. Just before the size,
+ *  beside an exclusion's "Not inside a source" badge when both apply. */
+function markMissingFolder(row: HTMLElement, path: string): void {
+  const isSource = row.parentElement === sourceList;
   const missing = missingFolders.has(path);
   let badge = row.querySelector<HTMLElement>(".ab-list-missing-badge");
   if (missing && !badge) {
     badge = document.createElement("span");
     badge.className   = "ab-list-warn-badge ab-list-missing-badge";
     badge.textContent = "Folder not found";
-    badge.title       = "Nothing is left out for this one until the folder is back. The backup still runs.";
+    badge.title       = isSource
+      ? "Run Backup is refused until the folder is back or this source is removed."
+      : "Nothing is left out for this one until the folder is back. The backup still runs.";
     row.insertBefore(badge, row.querySelector(".ab-list-size"));
   } else if (!missing && badge) {
     badge.remove();
   }
-  row.classList.toggle("ab-list-row-warn", missing || !insideASource(path, config.sources));
+  row.classList.toggle("ab-list-row-warn", missing || (!isSource && !insideASource(path, config.sources)));
 }
 
 /**
@@ -1114,6 +1117,8 @@ function renderSourceList(): void {
     const cached = sizeCache.get(src);
     sizeTag.textContent = (cached === null || cached === undefined) ? "…" : formatBytes(cached);
     row.appendChild(sizeTag);
+    sourceList.appendChild(row);
+    markMissingFolder(row, src);
 
     // Browse/replace (…)
     const browseBtn = document.createElement("button");
@@ -1176,8 +1181,6 @@ function renderSourceList(): void {
         onClick: () => removeBtn.click(),
       },
     ]);
-
-    sourceList.appendChild(row);
   });
 }
 
@@ -1326,7 +1329,8 @@ function renderExcludeList(): void {
     const cached = sizeCache.get(path);
     sizeTag.textContent = (cached === null || cached === undefined) ? "…" : formatBytes(cached);
     row.appendChild(sizeTag);
-    markMissingExclusion(row, path);
+    excludeList.appendChild(row);
+    markMissingFolder(row, path);
     if (!sizeCache.has(path)) void fetchAndCacheSize(path);
 
     const browseBtn = document.createElement("button");
@@ -1377,8 +1381,6 @@ function renderExcludeList(): void {
         onClick: () => removeBtn.click(),
       },
     ]);
-
-    excludeList.appendChild(row);
   });
 }
 
@@ -1487,12 +1489,22 @@ function makePathEditable(
     }
 
     if (listKey === "sources") {
-      sizeCache.delete(original);
-      config.sources[index] = raw;
-      renderSourceList();
-      saveConfig();
-      fetchAndCacheSize(raw);
-      flash("Source folder updated", "success");
+      // Asks the back end whether the folder is there, so this settles a
+      // moment later, the same way an exclusion edit does.
+      if (settling) return;
+      settling = true;
+      void sourceExists(raw).then((ok) => {
+        if (!ok) {
+          cancel();
+          return;
+        }
+        sizeCache.delete(original);
+        config.sources[index] = raw;
+        renderSourceList();
+        saveConfig();
+        fetchAndCacheSize(raw);
+        flash("Source folder updated", "success");
+      });
     } else {
       config.destinations[index] = raw;
       renderDestList();
@@ -1531,13 +1543,23 @@ function makePathEditable(
    ADD PATHS
 ============================================================================= */
 
-function addSource(raw: string): void {
+/** A source has to be a folder that is there. Toasts and says false when it
+ *  is not, the same refusal an exclusion gets; the Run button holds every
+ *  source to it again, since a folder can go after it was added. */
+async function sourceExists(path: string): Promise<boolean> {
+  if (await invoke<boolean>("folder_exists", { path })) return true;
+  flash("That folder doesn't exist. Check the path for a typo.", "error", 8000);
+  return false;
+}
+
+async function addSource(raw: string): Promise<void> {
   const path = raw.trim();
   if (!path) { flash("Enter a folder path first", "error"); return; }
   if (config.sources.includes(path)) {
     flash("Source folder already in list", "error");
     return;
   }
+  if (!(await sourceExists(path))) return;
   config.sources.push(path);
   sourceInput.value = "";
   renderSourceList();
@@ -3229,6 +3251,7 @@ async function addPathToPreset(which: PresetPathList, raw: string): Promise<void
   // Held to the same rule as the main list, against this preset's sources.
   if (which === "exclusions" && !(await checkExclusion(path, preset.exclusions, preset.sources))) return;
   if (preset[which].includes(path)) { flash("That path is already in this preset", "error"); return; }
+  if (which === "sources" && !(await sourceExists(path))) return;
   preset[which].push(path);
   savePresets();
   renderPresetPathList(which, preset);
@@ -3322,11 +3345,11 @@ export async function initAutoBackup(): Promise<void> {
 
   // ── Event wiring ─────────────────────────────────────────────────────────
 
-  addSourceBtn.addEventListener("click", () => addSource(sourceInput.value));
-  sourceInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addSource(sourceInput.value); });
+  addSourceBtn.addEventListener("click", () => void addSource(sourceInput.value));
+  sourceInput.addEventListener("keydown", (e) => { if (e.key === "Enter") void addSource(sourceInput.value); });
   browseSourceBtn.addEventListener("click", async () => {
     const picked = await pickFolder();
-    if (picked) addSource(picked);
+    if (picked) void addSource(picked);
   });
 
   addDestBtn.addEventListener("click", () => addDest(destInput.value));
