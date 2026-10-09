@@ -1672,19 +1672,24 @@ fn check_for_updates() -> Result<UpdateInfo, String> {
         GITHUB_REPO
     );
 
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(8))
-        .timeout_read(std::time::Duration::from_secs(8))
-        .build();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(std::time::Duration::from_secs(8)))
+        .timeout_recv_response(Some(std::time::Duration::from_secs(8)))
+        .timeout_recv_body(Some(std::time::Duration::from_secs(8)))
+        .build()
+        .into();
 
+    // A non-2xx status is an Err here, as it was in ureq 2: the frontend
+    // relies on that to read "no release yet" as "no update info".
     let body = agent
         .get(&url)
-        .set("User-Agent", UPDATE_CHECK_UA)
-        .set("Accept", "application/vnd.github+json")
-        .set("X-GitHub-Api-Version", "2022-11-28")
+        .header("User-Agent", UPDATE_CHECK_UA)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
         .call()
         .map_err(|e| e.to_string())?
-        .into_string()
+        .into_body()
+        .read_to_string()
         .map_err(|e| e.to_string())?;
 
     let json: serde_json::Value =
