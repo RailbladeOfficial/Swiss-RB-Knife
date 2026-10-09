@@ -1105,29 +1105,50 @@
   animation: cd-running-pulse 1.6s ease-in-out infinite;
 }
 
-/* The Home card while a countdown runs: a ring round the card's edge that
-   drains clockwise from the top. --cd-left (0 to 1) is set every tick by
-   renderHomeCardRing(). Drawn on a layer that ignores the pointer, masked to
-   a band the width of a border, so the card underneath is untouched. */
+/* The Home card while a countdown runs: a ring round the card's edge,
+   drawn and drained by renderHomeCardRing() the same way the tool's own ring
+   is, starting at the top-left corner. The layer ignores the pointer, so the
+   card underneath is untouched. The rect's geometry is CSS rather than
+   attributes so it can follow the card's size: inset by half the stroke, with
+   the card's own corner radius less that half. */
 .tool-card.cd-card-ring {
   position: relative;
 }
 
-.tool-card.cd-card-ring::before {
-  content: "";
+.cd-card-ring-svg {
   position: absolute;
   inset: -1px;
-  padding: 3px;
-  border-radius: inherit;
-  background: conic-gradient(var(--color-accent) calc(var(--cd-left, 0) * 1turn), transparent 0);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  overflow: visible;
   pointer-events: none;
 }
 
-.tool-card.cd-card-ring-paused::before {
+.cd-card-ring-svg rect {
+  x: 1.5px;
+  y: 1.5px;
+  width: calc(100% - 3px);
+  height: calc(100% - 3px);
+  rx: 9.5px;
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 3px;
+  stroke-linecap: butt;
+  transition: stroke-dashoffset 0.25s linear;
+}
+
+.tool-card.cd-card-ring-paused .cd-card-ring-svg {
   opacity: 0.45;
+}
+
+/* Three flashes when a countdown rings while Home is showing (flashHomeCard). */
+.tool-card.cd-card-done {
+  animation: cd-card-flash 0.5s ease-in-out 3;
+}
+
+@keyframes cd-card-flash {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50%      { box-shadow: 0 0 0 3px var(--color-accent), 0 0 18px var(--color-accent); background: color-mix(in srgb, var(--color-accent) 18%, var(--color-panel)); }
 }
 
 @keyframes cd-running-pulse {

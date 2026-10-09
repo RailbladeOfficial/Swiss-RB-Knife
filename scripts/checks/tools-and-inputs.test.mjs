@@ -1261,8 +1261,26 @@ test("TTS Repeater and Countdown show they are running on their Home cards too",
   assert.match(slice("src/tool/countdown.ts", "function render(): void {", "if (!session) {"), /renderHomeCardRing\(\);/, "the Home card ring is not repainted with the clock");
   const ring = slice("src/tool/countdown.ts", "function renderHomeCardRing(", "\n}");
   assert.match(ring, /session !== null && remaining > 0/, "the ring shows with no countdown running");
-  assert.match(ring, /removeProperty\("--cd-left"\)/, "the ring's progress outlives the countdown");
-  assert.match(read("src/tool/countdown.css"), /\.tool-card\.cd-card-ring::before[\s\S]*?pointer-events: none/, "the ring can catch clicks meant for the card");
+  assert.match(ring, /svg\?\.remove\(\)/, "the ring outlives the countdown");
+  assert.match(read("src/tool/countdown.css"), /\.cd-card-ring-svg \{[\s\S]*?pointer-events: none/, "the ring can catch clicks meant for the card");
+});
+
+test("the Home card's ring starts at the top-left corner, like the tool's own ring", () => {
+  /* An SVG rect's outline begins at its top-left corner and runs clockwise,
+     which is where the tool's ring starts. A conic-gradient starts at the top
+     center instead, and sweeps unevenly along a rectangle's edges. */
+  const ring = slice("src/tool/countdown.ts", "function renderHomeCardRing(", "\n}");
+  assert.match(ring, /createElementNS\(ns, "rect"\)/, "the Home ring is not drawn as a rect outline");
+  assert.match(ring, /setAttribute\("pathLength", "1"\)/, "the ring's dash is not a plain fraction of the outline");
+  assert.match(ring, /"stroke-dashoffset", String\(1 - left\)/, "the ring does not drain the same way the tool's does");
+  assert.doesNotMatch(read("src/tool/countdown.css"), /conic-gradient/, "a conic sweep is back on the Home ring");
+});
+
+test("a countdown that rings flashes its Home card three times, only when Home is showing", () => {
+  assert.match(slice("src/tool/countdown.ts", "function ring(): void {", "\n}"), /flashHomeCard\(\);/, "ringing does not flash the Home card");
+  const flashFn = slice("src/tool/countdown.ts", "function flashHomeCard(", "\n}");
+  assert.match(flashFn, /getClientRects\(\)\.length === 0\) return/, "the card flashes while Home is not on screen");
+  assert.match(read("src/tool/countdown.css"), /\.tool-card\.cd-card-done \{\s*animation: cd-card-flash [^;]* 3;/, "the flash does not run exactly three times");
 });
 
 test("Auto-Backup's checklist keeps its ticks until a backup starts, and Continue looks locked", () => {

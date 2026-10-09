@@ -1133,6 +1133,7 @@ function ring(): void {
   // own cue would land on top of it as an extra, unasked-for repeat.
   flash(`${label} finished`, "success", 8000, true);
   void playAlarm();
+  flashHomeCard();
   // The whole point is that nobody is looking at this window, including,
   // often, the person who set it.
   void getCurrentWindow().requestUserAttention(UserAttentionType.Critical).catch(() => {});
@@ -1578,11 +1579,16 @@ function render(): void {
 }
 
 /**
- * The Home card's ring: a band round the card's edge that drains clockwise
- * from the top as the countdown runs, so the time left can be read from Home
- * without opening the tool. Shown for a session that has time left, held
- * still and dimmed while paused, and gone once it rings or ends. Repainted
- * on every render, which is every tick of a running clock.
+ * The Home card's ring: a band round the card's edge that drains as the
+ * countdown runs, so the time left can be read from Home without opening the
+ * tool. Shown for a session that has time left, held still and dimmed while
+ * paused, and gone once it rings or ends. Repainted on every render, which is
+ * every tick of a running clock.
+ *
+ * Drawn the way the tool's own ring is: an SVG rect, whose outline starts at
+ * the top-left corner and runs clockwise, so the two read the same. pathLength
+ * 1 makes the dash a plain fraction, with no perimeter to measure, and the
+ * stroke follows the edge at an even pace on a card of any shape.
  */
 function renderHomeCardRing(): void {
   const card = document.querySelector<HTMLElement>('.tool-card[data-tool="countdown"]');
@@ -1591,8 +1597,37 @@ function renderHomeCardRing(): void {
   const showing = session !== null && remaining > 0;
   card.classList.toggle("cd-card-ring", showing);
   card.classList.toggle("cd-card-ring-paused", showing && session!.pausedAt !== null);
-  if (showing) card.style.setProperty("--cd-left", String(clampFraction(remaining / spanMs(session!))));
-  else card.style.removeProperty("--cd-left");
+  let svg = card.querySelector<SVGSVGElement>(":scope > .cd-card-ring-svg");
+  if (!showing) {
+    svg?.remove();
+    return;
+  }
+  if (!svg) {
+    const ns = "http://www.w3.org/2000/svg";
+    svg = document.createElementNS(ns, "svg");
+    svg.classList.add("cd-card-ring-svg");
+    svg.setAttribute("aria-hidden", "true");
+    const rect = document.createElementNS(ns, "rect");
+    rect.setAttribute("pathLength", "1");
+    rect.setAttribute("stroke-dasharray", "1");
+    svg.appendChild(rect);
+    card.appendChild(svg);
+  }
+  const left = clampFraction(remaining / spanMs(session!));
+  svg.firstElementChild!.setAttribute("stroke-dashoffset", String(1 - left));
+}
+
+/** Three flashes of the Home card when a countdown rings, for whoever is
+ *  sitting on Home at the time. Only when the card is on screen: started on a
+ *  hidden card, the flashes would be spent before anyone came back to see
+ *  them. */
+function flashHomeCard(): void {
+  const card = document.querySelector<HTMLElement>('.tool-card[data-tool="countdown"]');
+  if (!card || card.getClientRects().length === 0) return;
+  card.classList.remove("cd-card-done");
+  void card.offsetWidth; // restart the animation if it is somehow still running
+  card.classList.add("cd-card-done");
+  card.addEventListener("animationend", () => card.classList.remove("cd-card-done"), { once: true });
 }
 
 /** The quick-pick buttons under the memo field, rebuilt from saved presets. */
