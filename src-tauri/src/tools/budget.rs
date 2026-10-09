@@ -677,3 +677,55 @@ pub fn budget_set_session_unlock(app: tauri::AppHandle, session_unlock: bool) ->
     // path as everything else for consistency.
     backed_up_write_group(&app, &BUDGET_BACKUP_GROUP, "budget/budget-entities.json", json.as_bytes())
 }
+
+#[cfg(test)]
+mod crypto_compat {
+    /* DATA ALREADY ON DISK HAS TO KEEP OPENING.
+       These three values were produced by argon2 0.5 and aes-gcm 0.10, the
+       versions every Budget file and app lock written up to 0.9.0 came from.
+       A library upgrade that changed key derivation, hash verification or the
+       cipher would lock people out of their own data, and nothing else in the
+       test suite would notice: every other test encrypts and decrypts with the
+       same version. Never regenerate these with a newer library. */
+    use super::*;
+
+    const PASSWORD: &str = "correct horse battery staple";
+    const KDF_SALT_HEX: &str = "000102030405060708090a0b0c0d0e0f";
+    const KEY_HEX: &str = "0d1a3c6523c8f06e4e0af9c515aa5b5448cfebd6838f2d52c3d8b6ef8ddc3c2e";
+    const NONCE: [u8; 12] = [7u8; 12];
+    const CIPHERTEXT_HEX: &str = "6ffc7989445c9848ac1ae6d07e5e5d2ad3cb9152d8af3f3f117c5d00e6bddb6f968699";
+    const PLAINTEXT: &[u8] = b"{\"entries\":[1,2,3]}";
+    const PASSWORD_HASH: &str =
+        "$argon2id$v=19$m=19456,t=2,p=1$fkpQ+/DARRrAaLz7xDijOQ$V+leXgRlmIHXFAnV9FYZ9Auhs0sSUQYpnkGl3oIg2Ck";
+
+    #[test]
+    fn key_derivation_matches_what_older_versions_derived() {
+        let key = derive_key(PASSWORD, KDF_SALT_HEX).unwrap();
+        assert_eq!(hex::encode(*key), KEY_HEX);
+    }
+
+    #[test]
+    fn data_encrypted_by_older_versions_still_decrypts() {
+        let key: [u8; 32] = hex::decode(KEY_HEX).unwrap().try_into().unwrap();
+        let ct = hex::decode(CIPHERTEXT_HEX).unwrap();
+        assert_eq!(decrypt_bytes(&key, &NONCE, &ct).unwrap(), PLAINTEXT);
+        // And a wrong key is still refused rather than returning garbage.
+        let mut wrong = key;
+        wrong[0] ^= 1;
+        assert!(decrypt_bytes(&wrong, &NONCE, &ct).is_err());
+    }
+
+    #[test]
+    fn password_hashed_by_older_versions_still_verifies() {
+        let parsed = PasswordHash::new(PASSWORD_HASH).unwrap();
+        assert!(Argon2::default().verify_password(PASSWORD.as_bytes(), &parsed).is_ok());
+        assert!(Argon2::default().verify_password(b"wrong password", &parsed).is_err());
+    }
+
+    #[test]
+    fn a_new_round_trip_still_works() {
+        let key = derive_key(PASSWORD, KDF_SALT_HEX).unwrap();
+        let (nonce, ct) = encrypt_bytes(&key, PLAINTEXT).unwrap();
+        assert_eq!(decrypt_bytes(&key, &nonce, &ct).unwrap(), PLAINTEXT);
+    }
+}
