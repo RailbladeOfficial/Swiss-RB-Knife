@@ -586,3 +586,114 @@ pub fn snapshot_to(app: &AppHandle, dest: &std::path::Path) -> Result<(), String
         Ok(())
     })
 }
+
+/// Fills a fresh Game Stats database the way the app would leave one: two
+/// players, one game, two rounds, one score entered and one still blank.
+#[cfg(test)]
+fn fill_sample(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "INSERT INTO gs_profile (id, name, status) VALUES ('p1', 'Ana', 'active'), ('p2', 'Ben', 'retired');
+         INSERT INTO gs_table (key, game_type, name) VALUES ('t1', 'five-crowns', 'Friday');
+         INSERT INTO gs_table_player (table_key, position, player_id) VALUES ('t1', 0, 'p1'), ('t1', 1, 'p2');
+         INSERT INTO gs_game (id, table_key, game_type, number, played_at, tie_accepted, created_at, updated_at)
+           VALUES ('g1', 't1', 'five-crowns', 1, '2026-09-01', 0, '2026-09-01T10:00:00Z', '2026-09-01T11:00:00Z');
+         INSERT INTO gs_game_player (game_id, position, player_id) VALUES ('g1', 0, 'p1'), ('g1', 1, 'p2');
+         INSERT INTO gs_round (id, game_id, round_index, is_overtime) VALUES ('r1', 'g1', 0, 0), ('r2', 'g1', 1, 0);
+         INSERT INTO gs_round_score (round_id, position, player_id, score)
+           VALUES ('r1', 0, 'p1', 12), ('r1', 1, 'p2', 0), ('r2', 0, 'p1', NULL), ('r2', 1, 'p2', 7);",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    /* The database had no tests of its own, so a rusqlite upgrade (0.32 to
+       0.40, which also moves the bundled SQLite) had nothing to fail. These
+       cover the two things an upgrade can break: building the schema, and
+       opening a file the previous version wrote. */
+    use super::*;
+
+    fn temp_db(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "srbk-db-test-{}-{}-{}",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("swiss-rb-knife.db")
+    }
+
+    fn scores(conn: &Connection) -> Vec<(String, i64, Option<i64>)> {
+        let mut stmt = conn
+            .prepare("SELECT round_id, position, score FROM gs_round_score ORDER BY round_id, position")
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect()
+    }
+
+    fn expected_scores() -> Vec<(String, i64, Option<i64>)> {
+        vec![
+            ("r1".into(), 0, Some(12)),
+            ("r1".into(), 1, Some(0)),
+            // Blank, not zero: the two mean different things in the grid.
+            ("r2".into(), 0, None),
+            ("r2".into(), 1, Some(7)),
+        ]
+    }
+
+    #[test]
+    fn a_fresh_database_gets_the_whole_schema_and_survives_reopening() {
+        let path = temp_db("fresh");
+        {
+            let conn = Connection::open(&path).unwrap();
+            configure(&conn).unwrap();
+            migrate(&conn).unwrap();
+            fill_sample(&conn).unwrap();
+        }
+        // Migrating an up-to-date file again changes nothing and loses nothing.
+        let conn = Connection::open(&path).unwrap();
+        configure(&conn).unwrap();
+        migrate(&conn).unwrap();
+        let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert_eq!(scores(&conn), expected_scores());
+    }
+
+    #[test]
+    fn a_database_written_by_rusqlite_0_32_opens_with_every_record() {
+        // A copy, never the fixture itself: opening runs the migration and
+        // switches the file to WAL.
+        let path = temp_db("old");
+        std::fs::copy(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("test-fixtures/game-stats-made-by-rusqlite-0.32.sqlite"),
+            &path,
+        )
+        .unwrap();
+
+        let conn = Connection::open(&path).unwrap();
+        configure(&conn).unwrap();
+        migrate(&conn).unwrap();
+
+        let profiles: i64 = conn.query_row("SELECT COUNT(*) FROM gs_profile", [], |r| r.get(0)).unwrap();
+        assert_eq!(profiles, 2);
+        let retired: String = conn
+            .query_row("SELECT status FROM gs_profile WHERE id = 'p2'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(retired, "retired");
+        assert_eq!(scores(&conn), expected_scores());
+
+        // Still editable, and the foreign keys still cascade: deleting the game
+        // takes its rounds and scores with it.
+        conn.execute("UPDATE gs_round_score SET score = 3 WHERE round_id = 'r2' AND position = 0", [])
+            .unwrap();
+        conn.execute("DELETE FROM gs_game WHERE id = 'g1'", []).unwrap();
+        let left: i64 = conn.query_row("SELECT COUNT(*) FROM gs_round_score", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0, "deleting a game left its scores behind");
+    }
+}
