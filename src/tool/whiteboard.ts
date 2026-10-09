@@ -2652,6 +2652,14 @@ function onWheel(e: WheelEvent): void {
 function onKeydown(e: KeyboardEvent): void {
   if (document.body.dataset.activeTool !== "productivity/whiteboard") return;
   if (document.body.classList.contains("modal-open")) return;
+  // Ctrl+S saves the picture, the same as the Save PNG button, and works while
+  // typing too: savePng finishes the typing first. Always taken, even with
+  // nothing to save, so the webview's own "save this page" never opens.
+  if (e.key.toLowerCase() === "s" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    if (!isEmpty()) void savePng(selection ? "selection" : "board");
+    return;
+  }
   // Inside a text box, Ctrl+Z is that box's own typing undo.
   if (isTextEntry(e.target)) return;
   if (e.key === "Escape") {
@@ -2959,8 +2967,8 @@ function updateChrome(): void {
   sendOpenBtn.disabled = isEmpty() || !kanbanOn();
   savePngBtn.disabled = isEmpty();
   savePngBtn.title = selection
-    ? "Save the selected area as a PNG file"
-    : "Save everything on the whiteboard as a PNG file";
+    ? "Save the selected area as a PNG file (Ctrl+S)"
+    : "Save everything on the whiteboard as a PNG file (Ctrl+S)";
   sendOpenBtn.title = kanbanOn() ? "Send to Kanban (K)" : "The Kanban module is turned off";
   noticeWrap.style.display = blocked ? "" : "none";
 }

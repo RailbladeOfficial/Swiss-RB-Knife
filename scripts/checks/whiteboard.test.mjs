@@ -162,3 +162,17 @@ test("the shipped security policy lets the pen and eraser cursors load", () => {
     assert.ok(imgSrc?.split(/\s+/).includes("data:"), `${key} img-src does not allow data: images`);
   }
 });
+
+test("Ctrl+S saves the PNG, ahead of the typing check, and the Shortcuts tab lists it", () => {
+  /* Ahead of the text-entry return so it works while typing in a box, and
+     always taken so the webview's own "save this page" dialog never opens. */
+  const handler = slice(TS, "function onKeydown(", "\n}\n");
+  const save = handler.indexOf('=== "s" && (e.ctrlKey || e.metaKey)');
+  const typing = handler.indexOf("if (isTextEntry(e.target)) return;");
+  assert.ok(save !== -1, "onKeydown no longer handles Ctrl+S");
+  assert.ok(typing !== -1 && save < typing, "Ctrl+S must be handled before the text-entry check");
+  assert.match(handler.slice(save, typing), /e\.preventDefault\(\);[\s\S]*savePng\(/, "Ctrl+S must prevent the default and call savePng");
+
+  const keys = slice("index.html", '<div id="wbTabInfo"', '<div class="wb-key-heading">Typing</div>');
+  assert.match(keys, /<kbd>Ctrl<\/kbd> <kbd>S<\/kbd><\/span><span>Save as PNG/, "the Shortcuts tab does not list Ctrl+S");
+});
