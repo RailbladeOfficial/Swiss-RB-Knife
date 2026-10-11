@@ -1224,12 +1224,15 @@ test("Auto-Backup hands its exclusions to every pass that walks the sources", ()
     assert.match(ts.slice(at, ts.indexOf("});", at)), /exclusions:\s+config\.exclusions/, `${cmd} is not given the exclusions`);
   }
 
-  const rs = read("src-tauri/src/tools/auto_backup.rs");
+  // The app's own calls, not the test module's (which runs robocopy for real
+  // to prove an old copy of a missing exclusion is kept).
+  const all = read("src-tauri/src/tools/auto_backup.rs");
+  const rs = all.slice(0, all.indexOf("mod exclusion_tests"));
   const robocopyCalls = [...rs.matchAll(/Command::new\(crate::system32_exe\("robocopy\.exe"\)\)/g)];
   assert.equal(robocopyCalls.length, 2, "a robocopy call was added or removed; it needs the exclusions too");
   for (const m of robocopyCalls) {
     const call = rs.slice(m.index, rs.indexOf(".spawn()", m.index));
-    assert.match(call, /\.args\(exclude_dir_args\(source, exclusions\)\)/, "a robocopy pass leaves the exclusions out");
+    assert.match(call, /\.args\(exclude_dir_args\(source, &dest_path, exclusions\)\)/, "a robocopy pass leaves the exclusions out, or their destination side");
   }
 });
 

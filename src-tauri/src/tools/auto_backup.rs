@@ -896,11 +896,17 @@ fn sources_exist(sources: &[String]) -> Result<(), String> {
 /// picked. Empty when nothing in this source is excluded, since a bare /XD
 /// with no paths after it is a robocopy usage error.
 ///
-/// Robocopy also leaves an excluded folder alone on the DESTINATION side: /MIR
-/// does not delete a copy of it made before it was excluded. That is the safe
+/// Each exclusion is named TWICE: once on the source side, and once where its
+/// copy sits in `dest`. The source path alone protects an old copy in the
+/// destination only while the source folder exists. Once that folder is gone
+/// (a `cargo clean` deleting target), its copy is an "extra" to /MIR and was
+/// purged, so a missing exclusion quietly changed what the backup did. Naming
+/// the destination path as well keeps that copy either way, which is the safe
 /// direction for a backup to err in.
-fn exclude_dir_args(source: &str, exclusions: &[String]) -> Vec<String> {
+fn exclude_dir_args(source: &str, dest: &str, exclusions: &[String]) -> Vec<String> {
     let src_norm = normalize_path(source);
+    let src_len = source.replace('/', "\\").trim_end_matches('\\').chars().count();
+    let dest_root = dest.replace('/', "\\").trim_end_matches('\\').to_string();
     let inside: Vec<String> = exclusions
         .iter()
         .filter(|ex| normalize_path(ex).starts_with(&format!("{}\\", src_norm)))
@@ -910,7 +916,12 @@ fn exclude_dir_args(source: &str, exclusions: &[String]) -> Vec<String> {
         return Vec::new();
     }
     let mut args = vec!["/XD".to_string()];
-    args.extend(inside);
+    for ex in inside {
+        // Everything after the source folder, starting with its backslash.
+        let rel: String = ex.chars().skip(src_len).collect();
+        args.push(ex);
+        args.push(format!("{}{}", dest_root, rel));
+    }
     args
 }
 
@@ -1390,7 +1401,7 @@ fn run_destination(
             ])
             // Last, because /XD takes every argument after it as a path to
             // leave out, up to the next switch.
-            .args(exclude_dir_args(source, exclusions))
+            .args(exclude_dir_args(source, &dest_path, exclusions))
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
@@ -2012,7 +2023,7 @@ fn preflight_pair(
         ])
         // The same exclusions as the real run, or the plan would count a
         // folder the copy then skips.
-        .args(exclude_dir_args(source, exclusions))
+        .args(exclude_dir_args(source, &dest_path, exclusions))
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
@@ -2475,12 +2486,48 @@ mod exclusion_tests {
     fn xd_names_only_the_exclusions_inside_that_source() {
         let exclusions = s(&[r"D:\A\target\", "D:/A/node_modules", r"D:\B\cache"]);
         assert_eq!(
-            exclude_dir_args(r"D:\A", &exclusions),
-            s(&["/XD", r"D:\A\target", r"D:\A\node_modules"])
+            exclude_dir_args(r"D:\A", "E:/Bak/A", &exclusions),
+            s(&["/XD", r"D:\A\target", r"E:\Bak\A\target", r"D:\A\node_modules", r"E:\Bak\A\node_modules"])
         );
-        assert_eq!(exclude_dir_args(r"D:\B", &exclusions), s(&["/XD", r"D:\B\cache"]));
+        assert_eq!(
+            exclude_dir_args(r"D:\B", r"E:\Bak\B\", &exclusions),
+            s(&["/XD", r"D:\B\cache", r"E:\Bak\B\cache"])
+        );
         // No bare /XD: robocopy reads that as a usage error.
-        assert!(exclude_dir_args(r"D:\C", &exclusions).is_empty());
+        assert!(exclude_dir_args(r"D:\C", r"E:\Bak\C", &exclusions).is_empty());
+    }
+
+    /// The copy an exclusion already has in the destination survives a real
+    /// run, INCLUDING once the excluded folder is gone from the source. With
+    /// only the source path in /XD, robocopy's /MIR treated that copy as an
+    /// extra and deleted it.
+    #[test]
+    fn an_old_copy_of_a_missing_exclusion_is_kept() {
+        use std::process::{Command, Stdio};
+        let root = std::env::temp_dir().join(format!("srbk-xd-dest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let src = root.join("src");
+        let dst = root.join("dst");
+        std::fs::create_dir_all(src.join("keep")).unwrap();
+        std::fs::write(src.join("keep").join("a.txt"), b"a").unwrap();
+        std::fs::create_dir_all(dst.join("gone")).unwrap();
+        std::fs::write(dst.join("gone").join("old.txt"), b"old").unwrap();
+        let src_s = src.to_string_lossy().to_string();
+        let dst_s = dst.to_string_lossy().to_string();
+        let excluded = src.join("gone").to_string_lossy().to_string();
+
+        let status = Command::new(crate::system32_exe("robocopy.exe"))
+            .args([src_s.as_str(), dst_s.as_str(), "/MIR", "/R:0", "/W:0", "/NJH", "/NJS"])
+            .args(exclude_dir_args(&src_s, &dst_s, &[excluded]))
+            .stdout(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .unwrap();
+        // Robocopy exit codes below 8 are success.
+        assert!(status.code().unwrap_or(16) < 8, "robocopy failed: {status:?}");
+        assert!(dst.join("keep").join("a.txt").exists(), "the run did not copy");
+        assert!(dst.join("gone").join("old.txt").exists(), "the old copy of a missing exclusion was deleted");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

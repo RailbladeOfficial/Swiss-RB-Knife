@@ -574,21 +574,27 @@ async function refreshAbBackups(): Promise<void> {
     summary: document.getElementById("abBackupSummary"),
     labels: { data: "Source and destination lists", presets: "Presets" },
     onRestore: async (entry, snapshot) => {
-      const raw = await readToolBackup("auto-backup", snapshot.name, entry.kind);
-      // Ordinary save path, which captures what it replaces on the way past.
-      // See core/tool-backups.ts.
-      unblockAfterReplacement("auto-backup", entry.kind);
-      await saveToolText("auto-backup", entry.kind, raw);
-      if (entry.kind === "presets") {
-        await loadPresets();
-        renderPresetList();
-      } else {
-        await loadConfig();
-        renderSourceList();
-        renderDestList();
-        renderExcludeList();
+      try {
+        const raw = await readToolBackup("auto-backup", snapshot.name, entry.kind);
+        // Ordinary save path, which captures what it replaces on the way past.
+        // See core/tool-backups.ts.
+        unblockAfterReplacement("auto-backup", entry.kind);
+        await saveToolText("auto-backup", entry.kind, raw);
+        if (entry.kind === "presets") {
+          await loadPresets();
+          renderPresetList();
+        } else {
+          await loadConfig();
+          renderSourceList();
+          renderDestList();
+          renderExcludeList();
+        }
+        await refreshAbBackups();
+        flash("Snapshot restored.", "success", 6000);
+      } catch (err) {
+        devError("[auto-backup] snapshot restore failed", err);
+        flash(`Couldn't restore that snapshot: ${String(err)}`, "error", 9000);
       }
-      await refreshAbBackups();
     },
   });
 }
@@ -763,8 +769,9 @@ function refreshExcludedSummary(): void {
     }
     bytes += size;
     files += stats.files;
-    // The folder itself is a directory the backup also leaves out.
-    dirs += stats.dirs + 1;
+    // The folder itself is a directory the backup also leaves out, unless it
+    // is not there: a missing exclusion leaves out nothing at all.
+    dirs += stats.dirs + (missingFolders.has(ex) ? 0 : 1);
   }
   excludedTotals = pending ? null : { bytes, files, dirs };
 
@@ -2487,6 +2494,20 @@ function applyDisclaimerEntryState(): void {
 export function onAutoBackupToolEntry(): void {
   if (!_abInitialized) return;
   applyDisclaimerEntryState();
+  remeasureFolders();
+}
+
+/**
+ * Measures every source and exclusion again, so a folder renamed, deleted or
+ * filled since the last look shows its real size and its "Folder not found"
+ * badge (or loses it) the moment the tool is opened. Sizes used to be measured
+ * only when a path was added and at app start, so leaving and reopening the
+ * tool kept showing a folder that had gone. Skipped while a backup runs, when
+ * the lists are locked and the run is reading those folders itself.
+ */
+function remeasureFolders(): void {
+  if (backupRunning) return;
+  for (const path of [...config.sources, ...config.exclusions]) void fetchAndCacheSize(path);
 }
 
 /** Cross-fades disclaimer → tool (mirrors Budget's toggleAnnualStats). */
@@ -2921,7 +2942,7 @@ function initPresetsModal(): void {
   document.getElementById("ab-preset-new-btn")!.addEventListener("click", () => {
     const preset: BackupPreset = {
       id:           generateId(),
-      name:         generateUniquePresetName("BlankPreset"),
+      name:         generateUniquePresetName("Blank Preset"),
       sources:      [],
       destinations: [],
       exclusions:   [],
@@ -2947,7 +2968,7 @@ function initPresetsModal(): void {
     }
     const preset: BackupPreset = {
       id:           generateId(),
-      name:         generateUniquePresetName("FromCurrent"),
+      name:         generateUniquePresetName("From Current"),
       sources:      [...config.sources],
       destinations: [...config.destinations],
       exclusions:   [...config.exclusions],
