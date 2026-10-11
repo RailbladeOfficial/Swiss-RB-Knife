@@ -30,6 +30,7 @@
 import { Modal } from "../modal/modal";
 import { devError, flash } from "../core/shell";
 import { toggleInfoTooltip } from "../core/info-tooltip";
+import { plural } from "../core/format";
 import {
   AGENT_CLIENTS,
   AGENT_PERMISSIONS,
@@ -709,7 +710,7 @@ export async function renderAgentGlobalRow(): Promise<void> {
 
   if (!config.enabled) {
     summary.textContent =
-      on.length > 0 ? `Off everywhere (${on.length} board(s) set up)` : "Off everywhere";
+      on.length > 0 ? `Off everywhere (${plural(on.length, "board")} set up)` : "Off everywhere";
     button.textContent = "Turn Back On";
     button.className = "settings-action-btn";
   } else if (on.length === 0) {

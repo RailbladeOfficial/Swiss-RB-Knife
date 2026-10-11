@@ -24,6 +24,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { read, slice, htmlIds } from "./_source.mjs";
+import { stripTypeScriptTypes } from "node:module";
 
 /* KANBAN IS FOUR FILES since 0.8.0: the board, the card modal, the agents tab
    and the agent operations. Almost every check in this suite is about what the
@@ -2803,6 +2804,16 @@ test("a category's tags-per-card limit swaps at 1, refuses above it, and is aske
   assert.match(kbSlice("function copyDefaultTagsToBoard(", "\n}"), /maxPerCard: source\.maxPerCard/, "Copy in Defaults drops the limit");
   assert.match(kbSlice("function promoteCategoryToGlobal(", "\n}"), /maxPerCard: category\.maxPerCard/, "Add to Global drops the limit");
   assert.match(kbSlice("function normalizeTagCategory(", "\n}"), /maxPerCard: normalizeTagLimit\(/, "the limit is not read back on load");
+
+  // And when the copy lands on a same-named category that exists already:
+  // that one takes the limit if it has none, and keeps its own if it does.
+  // Merging into Global's existing "Area" used to drop the board's limit.
+  assert.match(kbSlice("function copyDefaultTagsToBoard(", "\n}"),
+    /else if \(target\.maxPerCard === undefined && source\.maxPerCard !== undefined\) \{[\s\S]*?target\.maxPerCard = source\.maxPerCard;/,
+    "Copy in Defaults onto an existing category drops the limit");
+  assert.match(kbSlice("function promoteCategoryToGlobal(", "\n}"),
+    /else if \(target\.maxPerCard === undefined && category\.maxPerCard !== undefined\) \{[\s\S]*?target\.maxPerCard = category\.maxPerCard;/,
+    "Add to Global onto an existing category drops the limit");
 });
 
 test("both screens that make cards from outside Kanban offer every option a card can start with", () => {
@@ -2820,4 +2831,17 @@ test("both screens that make cards from outside Kanban offer every option a card
     assert.match(whiteboard, new RegExp(String.raw`\b${key}\b`), `Send to Kanban cannot set ${key}`);
     assert.match(quick, new RegExp(String.raw`\b${key}\b`), `Add Task cannot set ${key}`);
   }
+});
+
+/* A send from the Whiteboard or Add Task with more tags than a category takes
+   keeps the first ones allowed, and used to drop the rest without a word. */
+test("a send that leaves tags off says which", () => {
+  const fn = stripTypeScriptTypes(kbSlice("export function leftOffNote(", "\n}") + "\n}").replace(/^export /, "");
+  const leftOffNote = new Function(`${fn}; return leftOffNote;`)();
+  assert.equal(leftOffNote([]), "");
+  assert.equal(leftOffNote(["Feature"]), ", without Feature (its tag category was full)");
+  assert.equal(leftOffNote(["Bug", "Feature", "Mobile"]), ", without Bug, Feature and Mobile (their tag categories were full)");
+  assert.match(kbSlice("function applyIncomingOptions(", "\n}"), /return wanted\s*\.filter\(\(id\) => !tagIds\.includes\(id\)\)/, "the tags left off are not reported");
+  assert.match(kbSlice("export function quickAddTask(", "\n}"), /leftOffNote\(result\.leftOff\)/, "Add Task does not say what it left off");
+  assert.match(read("src/tool/whiteboard.ts"), /leftOffNote\(result\.leftOff\)/, "the Whiteboard does not say what it left off");
 });

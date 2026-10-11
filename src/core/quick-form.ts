@@ -211,6 +211,10 @@ function buildField(field: QuickField): HTMLElement {
       }
       select.value = String(values[field.key] ?? "");
       // A stored value that is no longer an option reads as the first one.
+      // Setting a value no option has leaves NOTHING selected (index -1, value
+      // ""), so the first option has to be picked by hand: changing Add Task's
+      // board kept the old board's column and showed a blank Column.
+      if (select.selectedIndex < 0 && select.options.length > 0) select.selectedIndex = 0;
       if (select.value !== values[field.key]) values[field.key] = select.value;
       select.addEventListener("change", () => {
         values[field.key] = select.value;

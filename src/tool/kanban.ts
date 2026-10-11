@@ -214,7 +214,7 @@ import {
   renderAgentsTab,
   wireAgentsTab,
 } from "./kanban-agents-tab";
-import { formatBytes } from "../core/format";
+import { formatBytes, plural } from "../core/format";
 import { openQuickForm, type QuickField, type QuickValues } from "../core/quick-form";
 import { newId } from "../core/ids";
 import { bindInfoTooltips, toggleInfoTooltip } from "../core/info-tooltip";
@@ -5037,7 +5037,7 @@ export function requestDeleteCard(card: Card, opts: { reopen?: () => void } = {}
   kbConfirm(
     {
       title: `Delete card #${card.number}?`,
-      message: `"${card.title || "Untitled"}" and its ${card.subtasks.length} subtask(s) go for good. Archive instead if you only want it off the board.`,
+      message: `"${card.title || "Untitled"}" and its ${plural(card.subtasks.length, "subtask")} go for good. Archive instead if you only want it off the board.`,
       confirmLabel: "Delete",
       reopen: opts.reopen,
     },
@@ -5720,7 +5720,7 @@ export function getBoardSetupModal(): Modal {
         message:
           count === 0
             ? "The board, its columns and its tags go for good."
-            : `The board, its ${board.columns.length} column(s), its tags and all ${count} of its cards go for good, archived ones included. Export from Setup > Data first if you want a copy.`,
+            : `The board, its tags, its ${plural(board.columns.length, "column")} and ${count === 1 ? "its card" : `all ${count} of its cards`} go for good, archived ones included. Export from Setup > Data first if you want a copy.`,
         confirmLabel: "Delete Board",
         reopen: () => openBoardSetup(board, "board"),
       },
@@ -7082,8 +7082,8 @@ function getColumnEditModal(): Modal {
       held.length === 0
         ? "The column is empty, so nothing moves."
         : survivor
-          ? `Its ${held.length} card(s) move to "${survivor.title}" rather than being deleted.`
-          : `Its ${held.length} card(s) go with it: this is the board's only column, so there is nowhere to move them.`;
+          ? `${held.length === 1 ? "Its card moves" : `Its ${held.length} cards move`} to "${survivor.title}" rather than being deleted.`
+          : `${held.length === 1 ? "Its card goes" : `Its ${held.length} cards go`} with it: this is the board's only column, so there is nowhere to move them.`;
 
     kbConfirm(
       {
@@ -7621,7 +7621,7 @@ function renderTagVocabulary(wrap: HTMLElement, scope: TagScope, board: Board | 
       const used =
         scope === "board" ? cards.filter((c) => c.tagIds.includes(tag.id)).length : null;
       btn.title =
-        (used === null ? tag.name : `${tag.name}: on ${used} card(s)`) +
+        (used === null ? tag.name : `${tag.name}: on ${plural(used, "card")}`) +
         (tag.status === "retired" ? " · retired" : "") +
         (catTags.length > 1 ? " · drag to reorder" : "");
       btn.addEventListener("click", () => openTagEditor(tag, tag.categoryId, scope, board));
@@ -7874,6 +7874,11 @@ function copyDefaultTagsToBoard(board: Board): void {
       };
       board.tagCategories.push(target);
       addedCategories += 1;
+    } else if (target.maxPerCard === undefined && source.maxPerCard !== undefined) {
+      // A same-named board category with no limit takes the default's; one
+      // with a limit of its own keeps it. Cards already over it are left as
+      // they are, as with any lowered limit.
+      target.maxPerCard = source.maxPerCard;
     }
     for (const tag of globalTags.filter((t) => t.categoryId === source.id)) {
       if (tag.status === "retired") continue;
@@ -7898,7 +7903,7 @@ function copyDefaultTagsToBoard(board: Board): void {
   }
   markBoard(board.id);
   renderBoardTagList();
-  flash(`Copied in ${addedCategories} categor(ies) and ${addedTags} tag(s).`);
+  flash(`Copied in ${plural(addedCategories, "category", "categories")} and ${plural(addedTags, "tag")}.`);
 }
 
 /**
@@ -7926,6 +7931,11 @@ function promoteCategoryToGlobal(board: Board, category: TagCategory): void {
       maxPerCard: category.maxPerCard,
     };
     globalTagCategories.push(target);
+  } else if (target.maxPerCard === undefined && category.maxPerCard !== undefined) {
+    // A default with no limit takes the board's. One that has a limit of its
+    // own keeps it: the defaults are set deliberately, and a board pushing
+    // its tags up is not asking to change the rules every new board gets.
+    target.maxPerCard = category.maxPerCard;
   }
 
   let addedTags = 0;
@@ -8025,9 +8035,9 @@ function getTagCatEditModal(): Modal {
         title: `Delete "${category.name}"?`,
         message:
           tagEditScope === "board"
-            ? `Its ${owned.length} tag(s) go with it, and they come off the ${affected} card(s) carrying them. ` +
+            ? (owned.length === 1 ? "Its tag goes with it, and comes off" : `Its ${owned.length} tags go with it, and come off`) + ` the ${plural(affected, "card")} carrying ${owned.length === 1 ? "it" : "them"}. ` +
               "Retire the category instead if you just want it out of the pickers."
-            : `Its ${owned.length} default tag(s) go with it. Boards that already copied them keep their own copies; this only changes what a board would get next time.`,
+            : `${owned.length === 1 ? "Its default tag goes" : `Its ${owned.length} default tags go`} with it. Boards that already copied ${owned.length === 1 ? "it keep their own copy" : "them keep their own copies"}; this only changes what a board would get next time.`,
         confirmLabel: "Delete Category",
         reopen: () => openTagCategoryEditor(category, tagEditScope, tagScopeBoard()),
       },
@@ -8276,7 +8286,7 @@ function getTagEditModal(): Modal {
             ? "Boards that already copied this tag keep their own copy; this only changes what a board would get next time."
             : used === 0
               ? "Nothing is carrying this tag, so nothing else changes."
-              : `It comes off the ${used} card(s) carrying it. Retire it instead to keep the history and stop offering it.`,
+              : `It comes off the ${plural(used, "card")} carrying it. Retire it instead to keep the history and stop offering it.`,
         confirmLabel: "Delete Tag",
         reopen: () => openTagEditor(tag, tag.categoryId, tagEditScope, tagScopeBoard()),
       },
@@ -9311,7 +9321,7 @@ async function reviveAttachmentsFor(boardIds: string[]): Promise<void> {
       devError("[kanban] attachment revive failed", err);
     }
   }
-  if (revived > 0) flash(`Restored ${revived} attached file(s) with it.`);
+  if (revived > 0) flash(`Restored ${plural(revived, "attached file")} with it.`);
 }
 
 /* =============================================================================
@@ -9478,7 +9488,7 @@ export function quickAddTask(): void {
         return true;
       }
       const board = getBoard(boardId);
-      flash(`Added #${result.numbers[0]} to ${board?.name ?? "the board"}.`);
+      flash(`Added #${result.numbers[0]} to ${board?.name ?? "the board"}${leftOffNote(result.leftOff)}.`);
       return true;
     },
   });
@@ -9551,8 +9561,10 @@ export interface IncomingOptions {
 
 /** Options checked against the board: tags that are not on it, or no longer
  *  in use, are left off rather than refusing the send. */
-function applyIncomingOptions(card: Card, board: Board, options: IncomingOptions | undefined): void {
-  if (!options) return;
+/** Returns the names of any tags left off because their category was full, so
+ *  the sender can say so rather than lose them without a word. */
+function applyIncomingOptions(card: Card, board: Board, options: IncomingOptions | undefined): string[] {
+  if (!options) return [];
   // Checked against the ladder rather than carried, unlike a card's own stored
   // level: this is a value arriving from outside, and a rung that does not
   // exist is a mistake at the source rather than history to preserve.
@@ -9566,8 +9578,13 @@ function applyIncomingOptions(card: Card, board: Board, options: IncomingOptions
   const extra = options.description?.trim();
   if (extra) card.description = trimTo([card.description, extra].filter(Boolean).join("\n\n"), MAX_DESC_LEN);
   const known = new Set(board.tags.filter((t) => t.status === "active").map((t) => t.id));
-  const tagIds = fitTagLimits(board, [...new Set((options.tagIds ?? []).filter((id) => known.has(id)))]);
+  const wanted = [...new Set((options.tagIds ?? []).filter((id) => known.has(id)))];
+  const tagIds = fitTagLimits(board, wanted);
   if (tagIds.length > 0) card.tagIds = tagIds;
+  return wanted
+    .filter((id) => !tagIds.includes(id))
+    .map((id) => board.tags.find((t) => t.id === id)?.name ?? "")
+    .filter(Boolean);
 }
 
 export interface IncomingCard {
@@ -9578,8 +9595,18 @@ export interface IncomingCard {
 }
 
 export type IncomingCardsResult =
-  | { ok: true; numbers: number[]; saved: boolean }
+  /** `leftOff`: tags asked for but not put on, their category being full.
+   *  The same for every card in one send, since they share the options. */
+  | { ok: true; numbers: number[]; saved: boolean; leftOff: string[] }
   | { ok: false; error: string };
+
+/** ", without Feature and Bug" for a send that left tags off, or "". Said as
+ *  what is now true of the card; the limit itself is in the category. */
+export function leftOffNote(names: string[]): string {
+  if (names.length === 0) return "";
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `, without ${list} (${names.length === 1 ? "its tag category was" : "their tag categories were"} full)`;
+}
 
 /** Adds the cards to the bottom of one column, in the order given, and writes
  *  the board before answering. */
@@ -9596,6 +9623,7 @@ export async function addCardsFromElsewhere(
   const column = getColumn(board, columnId)!;
 
   const numbers: number[] = [];
+  let leftOff: string[] = [];
   for (const item of incoming) {
     const title = item.title.trim();
     if (!title) continue;
@@ -9603,7 +9631,7 @@ export async function addCardsFromElsewhere(
     const card = createCard(board, column.id, title, "bottom");
     if (!card) break;
     card.description = trimTo(item.description, MAX_DESC_LEN);
-    applyIncomingOptions(card, board, options);
+    leftOff = applyIncomingOptions(card, board, options);
     card.subtasks = (item.subtasks ?? [])
       .filter((t) => t.text.trim())
       .slice(0, MAX_SUBTASKS_PER_CARD)
@@ -9614,7 +9642,7 @@ export async function addCardsFromElsewhere(
 
   renderAll();
   await flushSave();
-  return { ok: true, numbers, saved: !dirtyBoards.has(board.id) };
+  return { ok: true, numbers, saved: !dirtyBoards.has(board.id), leftOff };
 }
 
 /** Everything that stops anything being written to a board. Null when it can. */

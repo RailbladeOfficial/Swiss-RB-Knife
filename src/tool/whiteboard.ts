@@ -71,6 +71,7 @@ import {
 } from "../core/shell";
 import {
   addCardsFromElsewhere,
+  leftOffNote,
   addImageCardFromElsewhere,
   attachImageToCard,
   findCardsOnBoard,
@@ -3558,7 +3559,7 @@ async function sendText(clearAfter: boolean): Promise<void> {
     await flushSave();
   }
   const n = result.numbers.length;
-  flash(`Sent ${n} ${n === 1 ? "card" : "cards"} to "${dest.board.name}".`, "success");
+  flash(`Sent ${n} ${n === 1 ? "card" : "cards"} to "${dest.board.name}"${leftOffNote(result.leftOff)}.`, "success");
 }
 
 async function sendImage(clearAfter: boolean): Promise<void> {
