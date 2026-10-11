@@ -45,7 +45,7 @@ import { renderToolBackups, readToolBackup } from "../core/tool-backups";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import {
-  flash, escapeHtml, isToolVisible, getSoundOptions, resolveSoundUrl, playSoundUrl,
+  flash, devError, escapeHtml, isToolVisible, getSoundOptions, resolveSoundUrl, playSoundUrl,
   settings,
 } from "../core/shell";
 import { Modal, ModalTabs } from "../modal/modal";
@@ -554,14 +554,20 @@ async function refreshCdBackups(): Promise<void> {
     summary: document.getElementById("cdBackupSummary"),
     labels: { data: "Presets, history and settings" },
     onRestore: async (entry, snapshot) => {
-      const raw = await readToolBackup("countdown", snapshot.name, entry.kind);
-      /* Written back through the ordinary save path, which captures what it
-         is replacing on the way past, so an unwanted restore is undone by
-         restoring the newest entry. See core/tool-backups.ts. */
-      unblockAfterReplacement("countdown", entry.kind);
-      await saveToolText("countdown", entry.kind, raw);
-      await loadStore();
-      await refreshCdBackups();
+      try {
+        const raw = await readToolBackup("countdown", snapshot.name, entry.kind);
+        /* Written back through the ordinary save path, which captures what it
+           is replacing on the way past, so an unwanted restore is undone by
+           restoring the newest entry. See core/tool-backups.ts. */
+        unblockAfterReplacement("countdown", entry.kind);
+        await saveToolText("countdown", entry.kind, raw);
+        await loadStore();
+        await refreshCdBackups();
+        flash("Snapshot restored.", "success", 6000);
+      } catch (err) {
+        devError("[countdown] snapshot restore failed", err);
+        flash(`Couldn't restore that snapshot: ${String(err)}`, "error", 9000);
+      }
     },
   });
 }

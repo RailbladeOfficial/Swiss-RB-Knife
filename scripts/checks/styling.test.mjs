@@ -166,3 +166,39 @@ test("suggestion rows keep their height when a long list is capped", () => {
     assert.match(row[1], /flex-shrink:\s*0|flex:\s*none/, "suggestion rows must not shrink inside the flex panel");
   }
 });
+
+/* "3 categor(ies) and 10 tag(s)" read as a form letter. Every count shown to
+   the user agrees with its noun through core/format.ts's plural(). */
+test("no message counts things as 'thing(s)'", () => {
+  const offenders = [];
+  for (const file of filesUnder("src", ".ts")) {
+    read(file).split("\n").forEach((line, i) => {
+      if (/^\s*(\/\/|\*)/.test(line)) return;
+      // The words of each string on the line, without its ${...} code, so
+      // pad(s) inside a template is not mistaken for "file(s)".
+      const words = (line.match(/`[^`]*`|"[^"]*"|'[^']*'/g) ?? []).map((str) => str.replace(/\$\{[^}]*\}/g, ""));
+      if (words.some((str) => /[a-z]\((s|es|ies)\)/.test(str))) offenders.push(`${file}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(offenders, [], "a count is written as 'thing(s)'; use plural() from core/format.ts");
+});
+
+/* Every Setup editor's permanent delete reads the same. The recurring bill's
+   said "🗑️ Delete" in its own style while sources, categories, activities,
+   projects and players all said "Delete Permanently". */
+test("every Setup delete button is labeled Delete Permanently", () => {
+  const html = read("index.html");
+  const buttons = [...html.matchAll(/<button id="(\w+(?:EditDelete|DeleteBtn))"[^>]*>([^<]*)<\/button>/g)]
+    .filter(([, id]) => /^(budget|tt|gs)/.test(id) && !/Bulk/.test(id));
+  assert.ok(buttons.length >= 7, "the Setup delete buttons were not found");
+  for (const [, id, label] of buttons) assert.equal(label, "Delete Permanently", `${id} is labeled "${label}"`);
+});
+
+/* Asked for at between 2/3 and 1/2 of the first rate (one flash per 0.5s), so
+   one flash lasts 0.75s to 1s. */
+test("the Countdown Home card flashes three times at the slower rate", () => {
+  const rule = /\.tool-card\.cd-card-done \{\s*animation: cd-card-flash ([\d.]+)s ease-in-out 3;/.exec(read("src/tool/countdown.css"));
+  assert.ok(rule, "the three-flash rule is gone");
+  const secs = Number(rule[1]);
+  assert.ok(secs >= 0.75 && secs <= 1, `one flash takes ${secs}s`);
+});

@@ -9,7 +9,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { read, slice } from "./_source.mjs";
+import { read, slice, exists } from "./_source.mjs";
 import {
   GLOBAL_MENU_DEFS,
   GLOBAL_MENU_EXIT_ID,
@@ -106,4 +106,22 @@ test("the editor lists hidden rows in their own group, like Edit Home/Sidebar", 
   assert.match(slice("src/core/menu-edit.ts", "function buildRow(", "\n}"), /draggable = available && !isExit && item\.shown/, "a hidden row can be dragged");
   // A drag reorders the shown rows only, and keeps the hidden ones.
   assert.match(slice("src/core/menu-edit.ts", "function commitOrderFromDom(", "\n}"), /\[\.\.\.shown, \.\.\.hidden\]/, "a drag drops the hidden rows");
+});
+
+/* THE TITLE BAR'S RIGHT-CLICK REACHES THE PAGE. It used to be dragged by a CSS
+   `-webkit-app-region: drag`, which makes it a native caption: a right-click on
+   it opened Windows' Restore/Move/Size menu, and the app menu attached to
+   #titleBar only ever showed over the clock and close button. Tauri's drag
+   region drags from a mousedown listener instead, so every other mouse button
+   is left to the page. */
+test("the title bar drags without swallowing its right-click", () => {
+  const html = read("index.html");
+  assert.match(html, /<div id="titleBar" data-tauri-drag-region="deep">/, "the title bar is no longer a drag region");
+  assert.match(html, /<div id="windowControls" data-tauri-drag-region="false">/, "the clock and close button would start a drag");
+  for (const file of ["src/core/shell.css", "src/core/base.css"].filter(exists)) {
+    assert.doesNotMatch(read(file), /app-region:\s*drag/, `${file} brings back a native caption, which takes the right-click`);
+  }
+  const caps = read("src-tauri/capabilities/default.json");
+  assert.match(caps, /"core:window:allow-start-dragging"/, "dragging the window is not permitted");
+  assert.match(caps, /"core:window:allow-internal-toggle-maximize"/, "double-clicking the title bar to maximize is not permitted");
 });

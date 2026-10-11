@@ -1141,9 +1141,11 @@
   opacity: 0.45;
 }
 
-/* Three flashes when a countdown rings while Home is showing (flashHomeCard). */
+/* Three flashes when a countdown rings while Home is showing (flashHomeCard).
+   0.85s each, a little over half the rate of the first 0.5s: at that speed the
+   three ran together into a flicker rather than reading as three flashes. */
 .tool-card.cd-card-done {
-  animation: cd-card-flash 0.5s ease-in-out 3;
+  animation: cd-card-flash 0.85s ease-in-out 3;
 }
 
 @keyframes cd-card-flash {

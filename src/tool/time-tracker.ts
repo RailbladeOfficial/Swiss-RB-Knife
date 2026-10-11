@@ -2761,6 +2761,10 @@ async function addEntry(
   groupTotalsDiv: HTMLElement,
   statsDiv: HTMLElement,
   durationPreview: HTMLElement,
+  /** Leave the toast to the caller. Filing a running session (End Activity,
+   *  Break In, Resume) says what it did in one toast of its own; "Entry
+   *  added" on top of it was two toasts for one action. */
+  quiet = false,
 ): Promise<boolean> {
   const startDate = selectedDate;
 
@@ -2795,7 +2799,7 @@ async function addEntry(
 
   render(entriesDiv, dayTotalDiv, groupTotalsDiv, statsDiv);
   await saveToDisk();
-  flash("Entry added", "success");
+  if (!quiet) flash("Entry added", "success");
 
   projectInput.value = "";
   activityInput.value = "";
@@ -3454,16 +3458,17 @@ function refreshBreakInUI(): void {
 
 /**
  * Silent quick-add used from the main entry form (typed Activity text, or an
- * inline activity edit). Matches an existing ACTIVE activity case-insensitively
- * and does nothing if found; otherwise creates a new active one. No toast, no
- * reactivation of retired items, mirrors Budget's findOrCreate (active-only)
- * as opposed to the explicit addOrReactivate path used by the Setup button.
+ * inline activity edit). Matches an existing activity case-insensitively, of
+ * ANY status, and does nothing if found; otherwise creates a new active one.
+ * A retired name is already tracked, so it is left retired rather than given
+ * an active twin (see trackEntryVocabulary). No toast, no reactivation, as
+ * opposed to the explicit addOrReactivate path used by the Setup button.
  */
 function findOrCreateActivity(name: string): void {
   const trimmed = name.trim();
   if (!trimmed) return;
   const existing = activities.find(
-    (a) => a.status === "active" && a.name.toLowerCase() === trimmed.toLowerCase(),
+    (a) => a.name.toLowerCase() === trimmed.toLowerCase(),
   );
   if (existing) return;
   activities.push({ id: newId(), name: trimmed, status: "active" });
@@ -3607,15 +3612,15 @@ function nextProjectNumber(): number {
 
 /**
  * Silent quick-add used from the main entry form (typed Project text).
- * Matches an existing ACTIVE project case-insensitively and does nothing if
- * found; otherwise creates a new active one with the next free ID number.
- * Mirrors findOrCreateActivity. No toast, no reactivation of retired items.
+ * Matches an existing project of ANY status case-insensitively and does
+ * nothing if found; otherwise creates a new active one with the next free ID
+ * number. Mirrors findOrCreateActivity. No toast, no reactivation.
  */
 function findOrCreateProject(name: string): void {
   const trimmed = name.trim();
   if (!trimmed) return;
   const existing = projects.find(
-    (p) => p.status === "active" && p.name.toLowerCase() === trimmed.toLowerCase(),
+    (p) => p.name.toLowerCase() === trimmed.toLowerCase(),
   );
   if (existing) return;
   projects.push({ id: newId(), projectNumber: nextProjectNumber(), name: trimmed, status: "active" });
@@ -3828,24 +3833,30 @@ async function refreshTTBackups(): Promise<void> {
     summary: document.getElementById("ttBackupSummary"),
     labels: { data: "Time entries", settings: "Activities and projects" },
     onRestore: async (entry, snapshot) => {
-      const raw = await readToolBackup("time-tracker", snapshot.name, entry.kind);
-      // Written back through the ordinary save path, which captures what it is
-      // replacing on the way past. See the header of core/tool-backups.ts.
-      // A restore REPLACES the file with bytes that were captured from it, so
-      // it is allowed to land on one that would not read: that is the whole
-      // point of having the snapshot.
-      unblockAfterReplacement("time-tracker", entry.kind);
-      await saveToolText("time-tracker", entry.kind, raw);
-      if (entry.kind === "data") {
-        await loadFromDisk();
-      } else {
-        await loadSettings();
-        applyTTSettings();
+      try {
+        const raw = await readToolBackup("time-tracker", snapshot.name, entry.kind);
+        // Written back through the ordinary save path, which captures what it is
+        // replacing on the way past. See the header of core/tool-backups.ts.
+        // A restore REPLACES the file with bytes that were captured from it, so
+        // it is allowed to land on one that would not read: that is the whole
+        // point of having the snapshot.
+        unblockAfterReplacement("time-tracker", entry.kind);
+        await saveToolText("time-tracker", entry.kind, raw);
+        if (entry.kind === "data") {
+          await loadFromDisk();
+        } else {
+          await loadSettings();
+          applyTTSettings();
+        }
+        // Either half can come back naming what the other does not have.
+        trackEntryVocabulary();
+        renderCurrentView();
+        await refreshTTBackups();
+        flash("Snapshot restored.", "success", 6000);
+      } catch (err) {
+        devError("[time-tracker] snapshot restore failed", err);
+        flash(`Couldn't restore that snapshot: ${String(err)}`, "error", 9000);
       }
-      // Either half can come back naming what the other does not have.
-      trackEntryVocabulary();
-      renderCurrentView();
-      await refreshTTBackups();
     },
   });
 }
@@ -5527,7 +5538,7 @@ export function initTimeTracker(): void {
     const ok = await addEntry(
       start, normalizeTime(nowTimeString()), project, activity, notes, today(),
       datePicker, endDatePicker, projectInput, activityInput, startInput, endInput, notesInput,
-      entriesDiv, dayTotalDiv, groupTotalsDiv, statsDiv, durationPreview,
+      entriesDiv, dayTotalDiv, groupTotalsDiv, statsDiv, durationPreview, true,
     );
     if (!ok) { endDateManuallySet = false; return null; }
     return { project, activity, notes };
@@ -5579,9 +5590,11 @@ export function initTimeTracker(): void {
     // not "throw away whatever I've been doing since I broke away".
     const runningStart = normalizeTime(startInput.value.trim());
     const running = !!runningStart && !endInput.value.trim();
+    let filed: PausedTask | null = null;
     if (running) {
       if (activityInput.value.trim()) {
-        if (!(await commitRunningSession())) return;
+        filed = await commitRunningSession();
+        if (!filed) return;
       } else {
         // Unnamed. Under a minute it's a mis-click on Break In and dropping it
         // costs nothing; any longer and it's real time that would vanish
@@ -5600,7 +5613,7 @@ export function initTimeTracker(): void {
     stack.pop();
     saveSettings();
     startFreshSession(paused);
-    flash(`Back on "${paused.activity}"`, "success");
+    flash(filed ? `"${filed.activity}" logged, back on "${paused.activity}"` : `Back on "${paused.activity}"`, "success");
   });
 
   /* -------------------------------------------------------------------------

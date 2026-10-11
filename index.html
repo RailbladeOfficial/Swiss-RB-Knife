@@ -107,9 +107,9 @@
   <!-- =====================================================================
        TITLE BAR
   ====================================================================== -->
-  <div id="titleBar">
+  <div id="titleBar" data-tauri-drag-region="deep">
     <span id="appTitle" class="title">Swiss RB Knife</span>
-    <div id="windowControls">
+    <div id="windowControls" data-tauri-drag-region="false">
       <div id="clock"></div>
       <button id="closeBtn" class="titlebar-btn close-btn" title="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
@@ -6780,7 +6780,7 @@
           <div class="budget-setup-actions">
             <button id="budgetBillSaveBtn">Save</button>
             <button id="budgetBillRetireBtn" class="modal-cancel-btn" style="display:none;">Retire</button>
-            <button id="budgetBillDeleteBtn" class="budget-setup-delete-btn" style="display:none;">🗑️ Delete</button>
+            <button id="budgetBillDeleteBtn" class="danger-btn" style="display:none;">Delete Permanently</button>
             <button id="budgetBillCancelBtn" class="modal-cancel-btn">Cancel</button>
           </div>
         </div>

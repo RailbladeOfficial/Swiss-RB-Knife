@@ -124,7 +124,10 @@ textarea,
   padding: 0 8px 0 12px;
   background: var(--color-panel);
   border-bottom: 1px solid var(--color-border);
-  -webkit-app-region: drag;
+  /* Dragged by Tauri's data-tauri-drag-region (see index.html), NOT by a
+     CSS app region set to drag. A CSS drag region is a native caption, and a
+     right-click on a caption opens Windows' Restore/Move/Size menu instead of
+     reaching the page, so the title bar's own right-click menu never showed. */
   user-select: none;
   z-index: 100;
 }
@@ -141,7 +144,6 @@ textarea,
   flex-direction: row;
   align-items: center;
   gap: 4px;
-  -webkit-app-region: no-drag;
 }
 
 #clock {
@@ -760,7 +762,6 @@ button:hover {
   z-index: 10000; /* above lock screen (9999) so toasts show during unlock */
   width: auto;
   pointer-events: none;
-  -webkit-app-region: no-drag;
 }
 
 .toast {
@@ -777,7 +778,6 @@ button:hover {
   transform: translateY(-10px);
   animation: toastIn 0.25s ease forwards;
   will-change: transform, opacity;
-  -webkit-app-region: no-drag;
 }
 
 @keyframes toastIn {
@@ -1675,6 +1675,9 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
   background: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: 6px;
+  /* A row is dragged, not read: pressing on one that cannot be dragged (a
+     turned-off tool's) and moving otherwise selected text down the list. */
+  user-select: none;
 }
 
 .sidebar-edit-item.dragging {
@@ -2633,11 +2636,21 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
   white-space: nowrap;
 }
 
-/* "Budget is turned off", on a row whose tool is hidden. */
+/* "Budget is turned off", on a row whose tool is hidden. When the row runs
+   short of room the note gives way, not the row's name: the note shortens
+   with an ellipsis while the name stays whole. */
 .global-menu-edit-note {
   font-size: 0.72rem;
   color: var(--color-text-muted);
   white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-edit-name:has(~ .global-menu-edit-note) {
+  flex: 1 0 auto;
 }
 
 .global-menu-edit-actions {

@@ -75,3 +75,14 @@ test("a suggestion list opens on typing, Down or its arrow, never on focus, and 
   assert.match(read("src/menu/menu.ts"), /const MAX_ROWS = 8\.5;/, "the menus' cap moved; keep the suggestion list in step");
   assert.match(slice("src/core/suggest.ts", "function place(", "\n}"), /Math\.min\(natural, room\)/, "the list can run off the window");
 });
+
+/* In a modal, Escape with the list open closes the list AND leaves the field,
+   so the next press closes the modal. It used to keep focus in the field,
+   which the modal's own Escape then spent leaving it: three presses to close a
+   modal from an open list instead of two. */
+test("in a modal, Escape closes the list and leaves the field, so the next one closes the modal", () => {
+  const esc = slice("src/core/suggest.ts", '} else if (e.key === "Escape") {', "} else if");
+  assert.match(esc, /closeSuggest\(\);/);
+  assert.match(esc, /if \(input\.closest\("\.modal"\)\) input\.blur\(\);/, "the field keeps focus, so closing the modal takes a third press");
+  assert.match(esc, /stopImmediatePropagation\(\)/, "the press that closes the list also reaches the modal and closes it");
+});

@@ -145,3 +145,32 @@ test("Game Stats: every player in a game is a profile, and every roster a table"
   assert.match(body(file, "async function loadFromDisk("), /trackGameReferences\(\);/, "loaded games are drawn before Setup is brought into line");
   assert.deepEqual(callSites(file, /invoke\("gs_save"/g), ["saveToDisk"], "games are written somewhere other than saveToDisk");
 });
+
+/* A RETIRED NAME IS NOT GIVEN AN ACTIVE TWIN. Typing a retired name into a
+   form goes through each tool's find-or-create before it ever reaches the
+   tracking above. Matching only ACTIVE names there made a second, active copy
+   of a retired activity, project, source or category: two of one thing in
+   Setup, with the history split between them. */
+test("Time Tracker: typing a retired activity or project reuses it", () => {
+  const file = "src/tool/time-tracker.ts";
+  const noop = () => {};
+  const activities = [{ id: "a1", name: "Interviewing", status: "retired" }];
+  new Function("name", "activities", "newId", "saveSettings", "refreshActivityDatalist", "renderActivitiesList",
+    body(file, "function findOrCreateActivity("))("interviewing", activities, () => "new", noop, noop, noop);
+  assert.deepEqual(activities.map((a) => `${a.name}/${a.status}`), ["Interviewing/retired"], "a retired activity got an active twin");
+
+  const projects = [{ id: "p1", projectNumber: 1, name: "Old Client", status: "retired" }];
+  new Function("name", "projects", "newId", "nextProjectNumber", "saveSettings", "refreshProjectDatalist", "renderProjectsList",
+    body(file, "function findOrCreateProject("))("Old Client", projects, () => "new", () => 2, noop, noop, noop);
+  assert.deepEqual(projects.map((p) => `${p.name}/${p.status}`), ["Old Client/retired"], "a retired project got an active twin");
+});
+
+test("Budget: typing a retired source or category reuses it, and an active one still wins", () => {
+  const run = new Function("list", "name", "newId", body("src/tool/budget.ts", "function findOrCreate("));
+  const list = [{ id: "old", name: "Cinema 8", status: "retired" }];
+  assert.equal(run(list, "cinema 8", () => "new"), "old", "a retired source got an active twin");
+  assert.equal(list.length, 1);
+  list.push({ id: "live", name: "Cinema 8", status: "active" });
+  assert.equal(run(list, "Cinema 8", () => "new"), "live", "a retired copy was picked over the active one");
+  assert.equal(run(list, "New Shop", () => "made"), "made");
+});
