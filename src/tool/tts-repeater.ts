@@ -46,7 +46,7 @@ import { openQuickForm } from "../core/quick-form";
 import { loadToolJson, saveToolJson, saveToolText, unblockAfterReplacement } from "../core/tool-store";
 import { renderToolBackups, readToolBackup } from "../core/tool-backups";
 import { listen } from "@tauri-apps/api/event";
-import { flash, escapeHtml, flushOnQuit } from "../core/shell";
+import { flash, escapeHtml, flushOnQuit, devError } from "../core/shell";
 import { Modal } from "../modal/modal";
 import { attachMenu } from "../menu/menu";
 import {
@@ -312,14 +312,20 @@ async function refreshTtsBackups(): Promise<void> {
     summary: document.getElementById("ttsBackupSummary"),
     labels: { data: "Presets and settings" },
     onRestore: async (entry, snapshot) => {
-      const raw = await readToolBackup("tts-repeater", snapshot.name, entry.kind);
-      // Ordinary save path, which captures what it replaces. See
-      // core/tool-backups.ts.
-      unblockAfterReplacement("tts-repeater", entry.kind);
-      await saveToolText("tts-repeater", entry.kind, raw);
-      await loadStore();
-      renderPresetList();
-      await refreshTtsBackups();
+      try {
+        const raw = await readToolBackup("tts-repeater", snapshot.name, entry.kind);
+        // Ordinary save path, which captures what it replaces. See
+        // core/tool-backups.ts.
+        unblockAfterReplacement("tts-repeater", entry.kind);
+        await saveToolText("tts-repeater", entry.kind, raw);
+        await loadStore();
+        renderPresetList();
+        await refreshTtsBackups();
+        flash("Snapshot restored.", "success", 6000);
+      } catch (err) {
+        devError("[tts-repeater] snapshot restore failed", err);
+        flash(`Couldn't restore that snapshot: ${String(err)}`, "error", 9000);
+      }
     },
   });
 }

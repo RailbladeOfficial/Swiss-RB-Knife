@@ -984,24 +984,6 @@ span.entry-col-category:not(.entry-field) {
   color: var(--color-text);
 }
 
-/* Delete icon, only ever shown for already-retired items (simple lists and
-   recurring bills alike), so its mere presence signals "this is permanent". */
-.budget-setup-delete-btn {
-  flex-shrink: 0;
-  background: transparent;
-  color: var(--color-danger);
-  border: 1px solid var(--color-danger);
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  cursor: pointer;
-  transition: background var(--hover-transition);
-}
-
-.budget-setup-delete-btn:hover {
-  background: var(--color-danger-subtle);
-}
-
 /* =============================================================================
    RECURRING BILLS: clickable list rows
    Each row opens the Bill Editor modal (item 12) instead of expanding inline.

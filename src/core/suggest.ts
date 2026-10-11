@@ -144,10 +144,15 @@ export function attachSuggest(input: HTMLInputElement, source: SuggestSource): v
       e.stopImmediatePropagation();
       pick(input, rows[at].dataset.value ?? "");
     } else if (e.key === "Escape") {
-      // One press, one thing: this closes the list and the modal stays.
+      // Closes the list, and the modal stays. In a modal it also leaves the
+      // field, so the NEXT press closes the modal: list, then modal, two
+      // presses, rather than a third spent leaving a field you had already
+      // finished with (modal.ts, ESCAPE). Outside a modal the field keeps
+      // focus, since there is nothing to close next and you may type on.
       e.preventDefault();
       e.stopImmediatePropagation();
       closeSuggest();
+      if (input.closest(".modal")) input.blur();
     } else if (e.key === "Tab") {
       closeSuggest();
     }

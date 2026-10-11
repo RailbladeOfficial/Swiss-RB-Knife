@@ -32,6 +32,7 @@ mod data_archive;
 mod external_link;
 mod db;
 mod session_watch;
+mod single_instance;
 mod tools;
 
 /* =============================================================================
@@ -1764,6 +1765,12 @@ fn use_dev_webview_data_folder() {}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First of all: a second copy of the app brings the running one forward
+    // and quits here, before it can open the data folder or the agent pipe.
+    if !single_instance::claim() {
+        return;
+    }
+
     // Before the builder, because the folder is read when the window's webview
     // environment is created and that happens inside the run below.
     use_dev_webview_data_folder();

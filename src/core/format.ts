@@ -47,3 +47,13 @@ export function formatDataSize(bytes: number): string {
   }
   return `${size.toFixed(2)} ${units[unit]}`;
 }
+
+/**
+ * A count with its noun agreeing: `1 card`, `3 cards`, `0 cards`. The irregular
+ * plurals pass their own (`plural(n, "category", "categories")`). Written out
+ * rather than "card(s)", which reads as a form letter in a sentence meant for
+ * one person.
+ */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}

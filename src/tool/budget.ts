@@ -778,21 +778,22 @@ export function getIncomeSourceById(id: string): IncomeSource | undefined {
 }
 
 /**
- * Finds an active category/source/expense-source by exact name (case-insensitive),
+ * Finds a category/source/expense-source by exact name (case-insensitive),
  * or creates a new active one and returns its id. Used for quick-add from the
  * main view entry form. No confirmation prompt, full editing happens later in
  * the Setup modal.
+ *
+ * An active match wins; failing that, a RETIRED one with the name is used as
+ * it is. It is already tracked, so a new entry joins its history rather than
+ * starting an active twin that splits the totals in two.
  */
 function findOrCreate(
   list: { id: string; name: string; status: Status }[],
   name: string,
 ): string {
   const trimmed = name.trim();
-  const existing = list.find(
-    (item) =>
-      item.status === "active" &&
-      item.name.toLowerCase() === trimmed.toLowerCase(),
-  );
+  const same = (item: { name: string }) => item.name.toLowerCase() === trimmed.toLowerCase();
+  const existing = list.find((item) => item.status === "active" && same(item)) ?? list.find(same);
   if (existing) return existing.id;
   const id = newId();
   list.push({ id, name: trimmed, status: "active" });
@@ -6811,6 +6812,14 @@ async function refreshBudgetBackups(): Promise<void> {
         // encryption off, and only a fresh read knows which state it landed in.
         await loadFromDisk();
         renderAll();
+        // Restored from inside Setup, so its lists are on screen: the load
+        // may have changed them (bills restored, or an "Unknown Source" put
+        // back for an entry whose source is gone), and they were left as
+        // they stood until Setup was reopened.
+        renderSimpleList("sources");
+        renderBillsList();
+        renderSimpleList("categories");
+        renderSimpleList("expenseSources");
         await refreshBudgetBackups();
         flash("Snapshot restored.", "success", 6000);
       } catch (err) {

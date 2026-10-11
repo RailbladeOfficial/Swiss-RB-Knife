@@ -36,7 +36,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { devError, flash } from "../core/shell";
 import { Modal, ModalTabs } from "../modal/modal";
 import { closeMenu, openMenu, type MenuItem } from "../menu/menu";
-import { formatBytes } from "../core/format";
+import { formatBytes, plural } from "../core/format";
 import { openCardStats } from "./kanban-stats";
 import { paintTagChip, cardOwnerMenu } from "./kanban-card-face";
 import { newId } from "../core/ids";
@@ -1124,7 +1124,7 @@ export function sweepBoardAttachments(boardId: string): void {
     .flatMap((c) => allAttachments(c).map((a) => a.id));
   void invoke<number>("sweep_kanban_attachments", { boardId, keep })
     .then((removed) => {
-      if (removed > 0) devError(`[kanban] swept ${removed} unreferenced attachment(s)`);
+      if (removed > 0) devError(`[kanban] swept ${plural(removed, "unreferenced attachment")}`);
     })
     .catch((err) => devError("[kanban] attachment sweep failed", err));
 }
@@ -1249,7 +1249,7 @@ async function pickAttachments(boardId: string, have: number): Promise<Attachmen
 
   const room = MAX_ATTACHMENTS - have;
   if (paths.length > room) {
-    flash(`Only ${room} more file(s) fit here; the rest were skipped.`, "error", 6000);
+    flash(`Only ${plural(room, "more file")} ${room === 1 ? "fits" : "fit"} here; the rest were skipped.`, "error", 6000);
   }
 
   const out: Attachment[] = [];
@@ -2212,7 +2212,7 @@ function renderCardComments(card: Card): void {
 
   const summary = document.getElementById("kbCardCommentSummary")!;
   summary.textContent =
-    card.comments.length === 0 ? "None yet." : `${card.comments.length} comment(s)`;
+    card.comments.length === 0 ? "None yet." : plural(card.comments.length, "comment");
 }
 
 /** Deleting a comment takes its files with it, and asks first on a board that
@@ -2235,7 +2235,7 @@ function requestDeleteComment(card: Card, comment: CardComment): void {
       title: "Delete this comment?",
       message:
         comment.attachments.length > 0
-          ? `The comment and its ${comment.attachments.length} attached file(s) go for good.`
+          ? `The comment and its ${plural(comment.attachments.length, "attached file")} go for good.`
           : "The comment goes for good.",
       confirmLabel: "Delete",
       reopen: () => openCard(card.id),

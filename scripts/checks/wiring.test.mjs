@@ -14,7 +14,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { read, filesUnder, htmlIds, htmlIdList } from "./_source.mjs";
+import { read, slice, filesUnder, htmlIds, htmlIdList } from "./_source.mjs";
 
 const ids = htmlIds();
 
@@ -541,4 +541,18 @@ test("a link that sends you to a tool actually opens it", () => {
   assert.notEqual(at, -1, "navigateToTool is missing");
   const body = shell.slice(at, shell.indexOf("\n}\n", at));
   assert.match(body, /activateTool(FromClick)?\(/, "navigateToTool does not open the tool's view");
+});
+
+/* Every action that restores reports its outcome (house standards, section
+   3). Only Budget's snapshot restore did: Time Tracker, Countdown, TTS
+   Repeater, Auto-Backup and Game Stats put the data back without a word. */
+test("every snapshot restore says it worked, or why it did not", () => {
+  for (const tool of ["time-tracker", "countdown", "tts-repeater", "auto-backup", "budget"]) {
+    const restore = slice(`src/tool/${tool}.ts`, "onRestore: async (entry, snapshot) => {", "\n  });");
+    assert.match(restore, /flash\("Snapshot restored\.", "success"/, `${tool}'s restore is silent when it works`);
+    assert.match(restore, /flash\(`Couldn't restore that snapshot: \$\{String\(err\)\}`, "error"/, `${tool}'s restore is silent when it fails`);
+  }
+  assert.match(slice("src/tool/game-stats.ts", "onRestored: async () => {", "\n    },"), /flash\("Snapshot restored\.", "success"/, "Game Stats' restore is silent when it works");
+  // The Whiteboard confirms first and reports from restoreFromHistory.
+  assert.match(slice("src/tool/whiteboard.ts", "async function restoreFromHistory(", "\n}"), /flash\("Whiteboard restored\.", "success"\)/);
 });

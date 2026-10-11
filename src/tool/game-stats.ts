@@ -765,6 +765,7 @@ async function refreshGsBackups(): Promise<void> {
       renderTablesList();
       refreshProfileDatalist();
       renderHomeDashboard();
+      flash("Snapshot restored.", "success", 6000);
     },
   });
 }
