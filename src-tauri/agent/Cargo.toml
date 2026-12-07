@@ -14,5 +14,4 @@ path = "src/main.rs"
 # no data, and talks to the app over a local pipe using ordinary file I/O, so it
 # needs neither the windows crate nor any unsafe code.
 [dependencies]
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"

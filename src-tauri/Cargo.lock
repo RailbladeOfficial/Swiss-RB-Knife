@@ -4372,7 +4372,6 @@ dependencies = [
 name = "srbk-agent"
 version = "0.6.1"
 dependencies = [
- "serde",
  "serde_json",
 ]
 
