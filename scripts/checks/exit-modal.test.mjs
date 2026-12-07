@@ -53,6 +53,20 @@ test("Tab stays between the two buttons while the confirmation is open", () => {
   assert.match(handler, /exitCancelBtn : exitConfirmBtn/, "Tab does not alternate between the two buttons");
 });
 
+test("the focused button in a confirmation is visible from the keyboard", () => {
+  /* Found testing #310: focus moved between the buttons correctly, but nothing
+     on screen showed it, so Enter pressed a button you could not see. The ring
+     has to sit inside the button, because the modal body clips anything drawn
+     outside its edge (a box-shadow ring came out cut off on two sides). */
+  const css = read("src/modal/modal.css");
+  const at = css.indexOf(".exit-modal-actions button:focus-visible {");
+  assert.ok(at >= 0, "confirmation buttons have no keyboard focus style");
+  const rule = css.slice(at, css.indexOf("}", at));
+  assert.match(rule, /outline:\s*2px solid var\(--color-text\)/, "the focus ring is not drawn in the theme's text color");
+  assert.match(rule, /outline-offset:\s*-\d+px/, "the focus ring is drawn outside the button, where the modal clips it");
+  assert.match(css, /\.exit-modal-actions \.modal-cancel-btn:focus-visible \{/, "the cancel button gives no sign of focus beyond the ring");
+});
+
 test("backing out of the confirmation gives focus back to where it was", () => {
   const src = shell();
   const open = fnBody(src, "openExitModal");

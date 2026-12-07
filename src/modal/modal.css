@@ -208,6 +208,23 @@ body:not(.solid-modals) .modal {
   margin-top: 8px;
 }
 
+/* Which button Enter or Space will press has to be visible from the keyboard
+   (Alt+F4 lands on Close App's quit button, and Tab moves between the two).
+   :focus-visible, so a mouse click never leaves a ring behind. The ring sits
+   INSIDE the button's edge: the modal body clips anything drawn outside it,
+   which cut a box-shadow ring off on two sides. The cancel button also takes
+   its hover look, because a transparent button with only a ring is easy to
+   miss. */
+.exit-modal-actions button:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: -5px;
+}
+
+.exit-modal-actions .modal-cancel-btn:focus-visible {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
 /* A button here that cannot be pressed yet (Before You Back Up's Continue,
    until every item is ticked) has to look it, or it reads as broken. */
 .exit-modal-actions button:disabled {
