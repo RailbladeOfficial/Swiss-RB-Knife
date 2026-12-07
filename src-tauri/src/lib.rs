@@ -34,6 +34,8 @@ mod db;
 mod session_watch;
 mod single_instance;
 mod tools;
+#[cfg(test)]
+mod test_support;
 
 /* =============================================================================
    FILE PATHS
@@ -2098,27 +2100,13 @@ mod data_stamp_tests {
 #[cfg(test)]
 mod atomic_copy_tests {
     use super::atomic_copy;
+    use crate::test_support::scratch;
     use std::fs;
-    use std::path::PathBuf;
-
-    /// A directory of this test's own, so two of these running at once cannot
-    /// land on each other's files.
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "srbk-atomic-copy-{}-{}-{name}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
+    use std::path::Path;
 
     /// Whatever this copy left lying beside the destination. A helper because
     /// "the temp file is gone" is asserted on every path, success or not.
-    fn strays(dir: &PathBuf) -> Vec<String> {
+    fn strays(dir: &Path) -> Vec<String> {
         fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().to_string())

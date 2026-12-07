@@ -773,18 +773,9 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "srbk-archive-test-{}-{}-{}",
-            tag,
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    /// A folder of the test's own, deleted when the test ends (see test_support).
+    fn temp_dir(tag: &str) -> crate::test_support::ScratchDir {
+        crate::test_support::scratch(&format!("archive-{tag}"))
     }
 
     /* AN EXPORT MADE BEFORE A ZIP LIBRARY UPGRADE HAS TO IMPORT AFTER IT.
@@ -810,8 +801,6 @@ mod tests {
         assert_eq!(big.len(), 120_000, "a large compressed file came back the wrong size");
         assert!(big.starts_with(b"the same line again and again"));
         assert!(!dest.join(MANIFEST).exists());
-
-        let _ = fs::remove_dir_all(&dest);
     }
 
     #[test]
@@ -831,7 +820,8 @@ mod tests {
         collect_files(&source, &source, &mut files).unwrap();
         assert_eq!(files.len(), 3, "the walk missed a file");
 
-        let archive_path = temp_dir("round-zip").join("out.zip");
+        let zip_dir = temp_dir("round-zip");
+        let archive_path = zip_dir.join("out.zip");
         write_archive(&source, &files, &archive_path).unwrap();
 
         let dest = temp_dir("round-dest");
@@ -859,9 +849,6 @@ mod tests {
             !dest.join(MANIFEST).exists(),
             "the manifest was unpacked into the data folder"
         );
-
-        let _ = fs::remove_dir_all(&source);
-        let _ = fs::remove_dir_all(&dest);
     }
 
     #[test]
@@ -907,7 +894,6 @@ mod tests {
 
         let outside = dest.parent().unwrap().parent().unwrap().join("escaped.txt");
         assert!(!outside.exists(), "a file was written outside the folder");
-        let _ = fs::remove_dir_all(&dest);
     }
 
     #[test]
@@ -937,7 +923,6 @@ mod tests {
             !dest.join(READY_MARKER).exists(),
             "the marker was written despite the refusal"
         );
-        let _ = fs::remove_dir_all(&dest);
     }
 
     #[test]
@@ -959,7 +944,6 @@ mod tests {
         let dest = temp_dir("self-arm-nested");
         let mut archive = ZipArchive::new(buffer).unwrap();
         assert!(unpack(&mut archive, &dest).is_err(), "a nested marker was accepted");
-        let _ = fs::remove_dir_all(&dest);
     }
 
     #[test]
@@ -978,7 +962,6 @@ mod tests {
         let dest = temp_dir("empty");
         let mut archive = ZipArchive::new(buffer).unwrap();
         assert!(unpack(&mut archive, &dest).is_err(), "an empty archive was accepted");
-        let _ = fs::remove_dir_all(&dest);
     }
 
     #[test]
@@ -1036,6 +1019,5 @@ mod tests {
             4,
             "pruning reached into another data folder's set-asides"
         );
-        let _ = fs::remove_dir_all(&parent);
     }
 }

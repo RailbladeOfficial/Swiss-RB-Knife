@@ -1248,11 +1248,9 @@ mod tests {
         p.to_string_lossy().to_string()
     }
 
-    fn scratch(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("srbk_combine_test_{tag}"));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
+    /// A folder of the test's own, deleted when the test ends (see test_support).
+    fn scratch(tag: &str) -> crate::test_support::ScratchDir {
+        crate::test_support::scratch(&format!("combine-{tag}"))
     }
 
     fn px(img: &DynamicImage, x: u32, y: u32) -> [u8; 4] {

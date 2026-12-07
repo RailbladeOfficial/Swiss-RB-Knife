@@ -1742,11 +1742,11 @@ mod tests {
         framed.extend_from_slice(&(MAX_REQUEST_BYTES + 1).to_le_bytes());
         framed.extend_from_slice(b"{}");
 
-        let path = std::env::temp_dir().join(format!("srbk-frame-{}.bin", std::process::id()));
+        let dir = crate::test_support::scratch("frame");
+        let path = dir.join("frame.bin");
         fs::write(&path, &framed).unwrap();
         let mut file = fs::File::open(&path).unwrap();
         let result = read_frame(&mut file);
-        let _ = fs::remove_file(&path);
 
         assert!(result.is_err(), "an oversized frame should be refused");
     }

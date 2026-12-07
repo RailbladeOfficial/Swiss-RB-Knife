@@ -2445,8 +2445,7 @@ mod exclusion_tests {
     /// not a file and not a path that was never there.
     #[test]
     fn folder_exists_is_true_only_for_a_real_folder() {
-        let dir = std::env::temp_dir().join(format!("srbk-folder-exists-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_support::scratch("folder-exists");
         let file = dir.join("a-file.txt");
         std::fs::write(&file, b"x").unwrap();
         let ask = |p: &std::path::Path| {
@@ -2464,8 +2463,6 @@ mod exclusion_tests {
         let err = sources_exist(&[real, gone.clone()]).unwrap_err();
         assert!(err.contains(&gone), "the error does not name the missing source: {err}");
         assert!(sources_exist(&[file.to_string_lossy().to_string()]).is_err(), "a file was accepted as a source");
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -2504,8 +2501,7 @@ mod exclusion_tests {
     #[test]
     fn an_old_copy_of_a_missing_exclusion_is_kept() {
         use std::process::{Command, Stdio};
-        let root = std::env::temp_dir().join(format!("srbk-xd-dest-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::test_support::scratch("xd-dest");
         let src = root.join("src");
         let dst = root.join("dst");
         std::fs::create_dir_all(src.join("keep")).unwrap();
@@ -2527,7 +2523,6 @@ mod exclusion_tests {
         assert!(status.code().unwrap_or(16) < 8, "robocopy failed: {status:?}");
         assert!(dst.join("keep").join("a.txt").exists(), "the run did not copy");
         assert!(dst.join("gone").join("old.txt").exists(), "the old copy of a missing exclusion was deleted");
-        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

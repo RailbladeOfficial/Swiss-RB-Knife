@@ -612,18 +612,12 @@ mod tests {
        opening a file the previous version wrote. */
     use super::*;
 
-    fn temp_db(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "srbk-db-test-{}-{}-{}",
-            tag,
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir.join("swiss-rb-knife.db")
+    /// A database path inside a folder of the test's own. Keep the folder in
+    /// a named binding: it is deleted, file and all, when the test ends.
+    fn temp_db(tag: &str) -> (crate::test_support::ScratchDir, std::path::PathBuf) {
+        let dir = crate::test_support::scratch(&format!("db-{tag}"));
+        let path = dir.join("swiss-rb-knife.db");
+        (dir, path)
     }
 
     fn scores(conn: &Connection) -> Vec<(String, i64, Option<i64>)> {
@@ -648,7 +642,7 @@ mod tests {
 
     #[test]
     fn a_fresh_database_gets_the_whole_schema_and_survives_reopening() {
-        let path = temp_db("fresh");
+        let (_dir, path) = temp_db("fresh");
         {
             let conn = Connection::open(&path).unwrap();
             configure(&conn).unwrap();
@@ -668,7 +662,7 @@ mod tests {
     fn a_database_written_by_rusqlite_0_32_opens_with_every_record() {
         // A copy, never the fixture itself: opening runs the migration and
         // switches the file to WAL.
-        let path = temp_db("old");
+        let (_dir, path) = temp_db("old");
         std::fs::copy(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("test-fixtures/game-stats-made-by-rusqlite-0.32.sqlite"),
