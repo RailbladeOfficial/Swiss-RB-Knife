@@ -8098,6 +8098,10 @@ let tagEditReturn: (() => void) | null = null;
 /** Run with the tag a save just CREATED, never with one it edited. The card's
  *  tag search uses it to put the new tag straight on the card. */
 let tagEditOnCreate: ((tag: Tag) => void) | null = null;
+/** What the Back arrow's tooltip says. It has to name where Back really goes:
+ *  opened from the right-click Tags menu it said "Back to Setup" and went back
+ *  to the menu. Null means the Setup list it came from. */
+let tagEditBackLabel: string | null = null;
 
 /**
  * Hands the tag editor somewhere to come back to, and something to do with a
@@ -8114,9 +8118,12 @@ let tagEditOnCreate: ((tag: Tag) => void) | null = null;
 export function setTagEditHandoff(
   back: (() => void) | null,
   onCreate: ((tag: Tag) => void) | null,
+  /** The Back arrow's tooltip, naming where `back` goes ("Back to Tags"). */
+  backLabel: string | null = null,
 ): void {
   tagEditReturn = back;
   tagEditOnCreate = onCreate;
+  tagEditBackLabel = back ? backLabel : null;
 }
 
 function returnToTagList(): void {
@@ -8407,6 +8414,8 @@ export function openTagEditor(
     if (scope === "board") getBoardSetupModal().close({ handoff: true });
     else getSetupModal().close({ handoff: true });
   }
+  document.getElementById("kbTagEditBack")!.title =
+    tagEditReturn && tagEditBackLabel ? tagEditBackLabel : "Back to Setup";
   getTagEditModal().open();
 }
 

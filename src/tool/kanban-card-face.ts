@@ -603,7 +603,7 @@ function createTagFromMenu(boardId: string, categoryId: string, reopen: ReopenMe
     restoreSelection();
     renderAll();
     reopen(["Tags", `tagcat:${categoryId}`]);
-  }, null);
+  }, null, "Back to Tags");
   openTagEditor(null, categoryId, "board", board, undefined, true);
 }
 

@@ -2850,6 +2850,7 @@ function newTagFromCard(card: Card, name: string): void {
       if (!live || live.tagIds.includes(tag.id)) return;
       if (putTagOnCard(live, tag.id)) stampCard(live);
     },
+    "Back to Card",
   );
   _cardModal!.close({ handoff: true });
   openTagEditor(null, board.tagCategories[0].id, "board", board, name);

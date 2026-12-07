@@ -2901,7 +2901,7 @@ test("the right-click Tags menu can create a tag and comes back to that category
   const create = kbSlice("function createTagFromMenu(", "\n}");
   assert.match(create, /snapshotCardSelection\(\)/, "the selection is not kept across the trip");
   assert.match(create, /restoreSelection\(\);[\s\S]*reopen\(\["Tags", `tagcat:\$\{categoryId\}`\]\)/, "it does not come back to that category's list");
-  assert.match(create, /\}, null\);/, "creating the tag also puts it on the cards");
+  assert.match(create, /\}, null, "Back to Tags"\);/, "creating the tag also puts it on the cards");
   assert.match(create, /openTagEditor\(null, categoryId, "board", board, undefined, true\)/, "New Tag is not held to the category");
   assert.match(kbSlice("export function openTagEditor(", "\n}"), /select\.disabled = lockCategory;/, "the category lock is not applied, or sticks to the next open");
 
@@ -2946,4 +2946,18 @@ test("a send that leaves tags off says which", () => {
   assert.match(kbSlice("function applyIncomingOptions(", "\n}"), /return wanted\s*\.filter\(\(id\) => !tagIds\.includes\(id\)\)/, "the tags left off are not reported");
   assert.match(kbSlice("export function quickAddTask(", "\n}"), /leftOffNote\(result\.leftOff\)/, "Add Task does not say what it left off");
   assert.match(read("src/tool/whiteboard.ts"), /leftOffNote\(result\.leftOff\)/, "the Whiteboard does not say what it left off");
+});
+
+test("New Tag's Back arrow names where it goes back to", () => {
+  /* Found testing #284: opened from the right-click Tags menu, Back went to the
+     menu but its tooltip said "Back to Setup". Each way in names its own. */
+  const kanban = read("src/tool/kanban.ts");
+  assert.match(kanban, /backLabel: string \| null = null,/, "the hand-off no longer carries a Back label");
+  assert.match(
+    kanban,
+    /getElementById\("kbTagEditBack"\)!\.title =\s*tagEditReturn && tagEditBackLabel \? tagEditBackLabel : "Back to Setup";/,
+    "New Tag does not set its Back tooltip when it opens",
+  );
+  assert.match(read("src/tool/kanban-card-face.ts"), /\}, null, "Back to Tags"\);/, "the Tags menu's Create does not name its way back");
+  assert.match(read("src/tool/kanban-card.ts"), /"Back to Card",\s*\);/, "the card's tag search does not name its way back");
 });
