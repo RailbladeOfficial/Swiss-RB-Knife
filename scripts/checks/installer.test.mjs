@@ -118,6 +118,73 @@ test("the installer is built from the template in this repo", () => {
   assert.ok(exists("src-tauri/installer/installer.nsi"), "the vendored template is missing");
 });
 
+/* --------------------------------------------------------------------------
+   THE TEMPLATE MATCHES THE CLI THAT BUILDS IT (card #320)
+   The template is Tauri's own, copied in, and it leans on macros in files the
+   CLI supplies at build time (utils.nsh and friends). When the CLI moves on,
+   those files change under the copy. From 2.12, CheckIfAppIsRunning uses
+   Windows' Restart Manager: the copy written for 2.11.4 lacked the include,
+   so the build failed with "macro named RestartManager_StartSession not
+   found", and its bare exe name would never have matched a running app,
+   because Restart Manager watches a file by its full path.
+   -------------------------------------------------------------------------- */
+
+/** The stock template text inside the installed Tauri CLI, or null if the
+ *  native CLI package for this platform is not installed. */
+function stockTemplate() {
+  const dir = path.join(ROOT, "node_modules/@tauri-apps/cli-win32-x64-msvc");
+  if (!fs.existsSync(dir)) return null;
+  const bin = fs.readdirSync(dir).find((f) => f.endsWith(".node"));
+  if (!bin) return null;
+  const buf = fs.readFileSync(path.join(dir, bin));
+  const at = buf.indexOf("ManifestDPIAware true");
+  if (at < 0) return null;
+  const start = buf.lastIndexOf("Unicode true", at);
+  const end = buf.indexOf(0, start);
+  return buf.subarray(start, end).toString("utf8").replace(/\r\n/g, "\n");
+}
+
+test("the template includes the Restart Manager the 2.12 CLI's macros need", () => {
+  assert.ok(
+    nsi().includes('!include "Win\\RestartManager.nsh"'),
+    "Win\\RestartManager.nsh is not included; CheckIfAppIsRunning will not build",
+  );
+});
+
+test("every running-app check names the exe by its full installed path", () => {
+  const calls = nsi().match(/^\s*!insertmacro CheckIfAppIsRunning .*$/gm) ?? [];
+  // Install, uninstall, and SRBK's own call in reinst_uninstall (the downgrade path).
+  assert.equal(calls.length, 3, `expected 3 CheckIfAppIsRunning calls, found ${calls.length}`);
+  for (const call of calls) {
+    assert.ok(
+      call.includes('"$INSTDIR\\${MAINBINARYNAME}.exe"'),
+      `this check uses a bare exe name, so it never sees the running app: ${call.trim()}`,
+    );
+  }
+});
+
+test("the template says which CLI it was copied from, and that is the CLI installed", () => {
+  const pinned = JSON.parse(read("package.json")).devDependencies["@tauri-apps/cli"];
+  const installed = JSON.parse(read("package-lock.json")).packages["node_modules/@tauri-apps/cli"]?.version;
+  assert.match(pinned, /^\d+\.\d+\.\d+$/, `@tauri-apps/cli is "${pinned}"; the template only fits an exact version`);
+  assert.equal(installed, pinned, "the lock file's Tauri CLI is not the one package.json pins");
+  assert.ok(
+    nsi().includes(`vendored verbatim from @tauri-apps/cli ${pinned}`),
+    `the template does not say it was copied from CLI ${pinned}; re-copy it before moving the CLI`,
+  );
+});
+
+test("the stock parts of the template are the installed CLI's own", (t) => {
+  const stock = stockTemplate();
+  if (!stock) return t.skip("the Windows Tauri CLI is not installed here, so there is nothing to compare with");
+  const ours = nsi();
+  // Every include and every running-app check the CLI's template has, ours has too.
+  const lines = stock.split("\n").filter((l) => /^\s*!include |CheckIfAppIsRunning /.test(l));
+  assert.ok(lines.length > 5, "could not read the stock template out of the CLI");
+  const missing = lines.filter((l) => !ours.includes(l.trim()));
+  assert.deepEqual(missing, [], "the installed CLI's template has lines ours lacks; re-copy it");
+});
+
 test("the theme survived whatever last touched the template", () => {
   const src = nsi();
   for (const marker of [
