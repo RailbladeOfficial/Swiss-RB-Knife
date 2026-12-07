@@ -3005,15 +3005,49 @@ budgetReminderCancelBtn.addEventListener("click", () => {
    EXIT MODAL
 ============================================================================= */
 
-const exitModal = new Modal(exitBackdrop);
+/* -----------------------------------------------------------------------------
+   THE CLOSE CONFIRMATION TAKES THE KEYBOARD (card #310)
+
+   Alt+F4 is a keyboard action, so the answer to it should be one too. When the
+   confirmation opens, focus goes to "Yup, we're done here", so Enter or Space
+   quits at once, and Tab (or Shift+Tab) moves between the two buttons and
+   nowhere else: it cannot wander off into the page behind. Backing out puts
+   focus back where it was, so a half-typed field carries on.
+----------------------------------------------------------------------------- */
+
+/** Where focus was when the confirmation opened, to give it back on Cancel. */
+let exitReturnFocus: HTMLElement | null = null;
+
+const exitModal = new Modal(exitBackdrop, {
+  onClosed: () => {
+    const back = exitReturnFocus;
+    exitReturnFocus = null;
+    if (back?.isConnected) back.focus();
+  },
+});
 
 function openExitModal(): void {
+  if (exitModal.isOpen) {
+    exitConfirmBtn.focus();
+    return;
+  }
+  const active = document.activeElement;
+  exitReturnFocus = active instanceof HTMLElement && active !== document.body ? active : null;
   exitModal.open();
+  exitConfirmBtn.focus();
 }
 
 function closeExitModal(): void {
   exitModal.close();
 }
+
+// Tab and Shift+Tab go back and forth between the two buttons only.
+exitBackdrop.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault();
+  const next = document.activeElement === exitConfirmBtn ? exitCancelBtn : exitConfirmBtn;
+  next.focus();
+});
 
 /** Quits the app. Flushes any pending debounced Budget save first (an edit
  *  made <400 ms before a fast Alt+F4 + Enter would otherwise be lost), then
