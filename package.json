@@ -14,8 +14,8 @@
     "preview": "vite preview",
     "build:agent": "node scripts/build-agent.mjs --release",
     "tauri": "tauri",
-    "test": "node --test \"scripts/checks/*.test.mjs\"",
-    "test:rust": "cd src-tauri && cargo test --lib",
+    "test": "node scripts/quiet-tests.mjs node --test \"scripts/checks/*.test.mjs\"",
+    "test:rust": "cd src-tauri && node ../scripts/quiet-tests.mjs cargo test --lib",
     "check": "npm run test && npm run test:rust"
   },
   "dependencies": {
