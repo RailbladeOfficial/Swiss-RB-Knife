@@ -2535,10 +2535,29 @@ settingsBtn.addEventListener("click", () => settingsModal.open());
 settingsClose.addEventListener("click", () => settingsModal.close());
 
 settingsReset.addEventListener("click", () => {
-  setSettings({ ...DEFAULT_SETTINGS, sidebarItems: freshSidebarItems() });
-  applySettings();
-  saveSettings();
-  flash("Settings reset to defaults", "success");
+  // Both ways out of the question land back on the tab it was asked from.
+  const tab = settingsTabs.active;
+  const back = (): void => openSettingsOnTab(tab);
+  appConfirm(
+    {
+      title: "Reset App Settings?",
+      message:
+        "Every app setting goes back to its default, including your theme, sounds, sidebar " +
+        "and right-click menu, and App Lock turns off. Your tools' data isn't touched.",
+      confirmLabel: "Reset App Settings",
+      reopen: back,
+    },
+    () => {
+      setSettings({ ...DEFAULT_SETTINGS, sidebarItems: freshSidebarItems() });
+      applySettings();
+      // Not part of applySettings, so without this the "N of M shown" beside
+      // Customize keeps the old count.
+      refreshGlobalMenuBadge();
+      saveSettings();
+      back();
+      flash("Settings reset to defaults", "success");
+    },
+  );
 });
 
 fontScaleInput.addEventListener("input", () => {

@@ -114,6 +114,22 @@ test("the editor lists hidden rows in their own group, like Edit Home/Sidebar", 
    #titleBar only ever showed over the clock and close button. Tauri's drag
    region drags from a mousedown listener instead, so every other mouse button
    is left to the page. */
+test("the editor shows what changed in its list, with no toasts", () => {
+  assert.doesNotMatch(read("src/core/menu-edit.ts"), /\bflash\b/, "the editor toasts about what is already on screen");
+});
+
+test("Reset App Settings asks first, comes back, and updates the row count", () => {
+  const src = slice("src/core/shell.ts", 'settingsReset.addEventListener("click"', "\n});");
+  const asked = src.indexOf("appConfirm(");
+  assert.ok(asked >= 0 && asked < src.indexOf("setSettings("), "the reset runs without asking");
+  assert.match(src, /reopen: back/, "backing out does not return to App Settings");
+  assert.match(
+    src,
+    /applySettings\(\);[\s\S]*refreshGlobalMenuBadge\(\);/,
+    'the "N of M shown" count goes stale on a reset',
+  );
+});
+
 test("the title bar drags without swallowing its right-click", () => {
   const html = read("index.html");
   assert.match(html, /<div id="titleBar" data-tauri-drag-region="deep">/, "the title bar is no longer a drag region");

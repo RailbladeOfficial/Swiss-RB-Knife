@@ -14,6 +14,9 @@
      a tool's row     grayed, undraggable and unswitchable while its tool is
                       turned off, with a line saying so.
 
+   NO TOASTS. Everything done here shows in the list as it happens: a row moves,
+   changes group, or the order changes. A toast would only repeat it.
+
    In a loop with shell.ts, like sidebar-edit.ts, and safe for the same reason:
    nothing here reads an imported value while the file loads.
 ============================================================================= */
@@ -30,7 +33,6 @@ import {
 } from "./global-menu";
 import {
   ALL_TOOLS,
-  flash,
   globalMenuRowAvailable,
   openSettingsOnTab,
   saveSettings,
@@ -151,7 +153,6 @@ function buildRow(item: GlobalMenuItemState): HTMLElement {
       : "Show in right-click menus";
   eye.addEventListener("click", () => {
     commit(settings.globalMenuItems.map((it) => (it.id === item.id ? { ...it, shown: !it.shown } : it)));
-    flash(item.shown ? `${def.label.replace(/…$/, "")} hidden` : `${def.label.replace(/…$/, "")} shown`, "success");
   });
   row.appendChild(eye);
 
@@ -260,7 +261,6 @@ sortSelect.addEventListener("change", () => {
   // The sorted order becomes the stored order, so a later drag starts from
   // what is on screen rather than from an order nobody can see.
   commit(orderGlobalMenu(settings.globalMenuItems, sort), sort);
-  flash(sort === "classic" ? "Classic order" : sort === "az" ? "Sorted A-Z" : "Sorted Z-A", "success");
 });
 
 /** Shows every hidden row whose tool is on. A row whose tool is off stays
@@ -270,7 +270,6 @@ document.getElementById("globalMenuUnhideAllBtn")!.addEventListener("click", () 
   if (unhide.length === 0) return;
   const ids = new Set(unhide.map((it) => it.id));
   commit(settings.globalMenuItems.map((it) => (ids.has(it.id) ? { ...it, shown: true } : it)));
-  flash(unhide.length === 1 ? "1 row unhidden" : `${unhide.length} rows unhidden`, "success");
 });
 
 keepViewToggle.addEventListener("change", () => {
@@ -284,5 +283,4 @@ keepViewToggle.addEventListener("change", () => {
 document.getElementById("globalMenuResetBtn")!.addEventListener("click", () => {
   settings.globalMenuKeepViewInImmersive = true;
   commit(freshGlobalMenu(), "classic");
-  flash("Right-click menu reset to default", "success");
 });
