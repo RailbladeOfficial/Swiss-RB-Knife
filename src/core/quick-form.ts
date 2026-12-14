@@ -46,11 +46,12 @@ export type QuickField =
        *  depend on (a board decides its columns and tags). */
       redraws?: boolean;
     })
+  /** A list of ids picked with a control the tool draws itself, such as
+   *  Kanban's tag picker. `set` stores the choice; the tool redraws. */
   | (FieldBase & {
-      kind: "chips";
-      options: { value: string; label: string; color?: string | null }[];
+      kind: "custom";
       value?: string[];
-      emptyText?: string;
+      draw: (host: HTMLElement, get: () => string[], set: (next: string[]) => void) => void;
     })
   /** A row of buttons that each fill in other fields, Countdown's presets. */
   | (FieldBase & { kind: "presets"; options: { label: string; set: QuickValues }[] });
@@ -65,6 +66,9 @@ export interface QuickFormSpec {
   advanced?: (values: QuickValues) => QuickField[];
   /** True closes the modal. False keeps it open with everything as typed. */
   submit: (values: QuickValues) => boolean | Promise<boolean>;
+  /** Runs when the form closes, for a custom field with something of its own
+   *  to take down. */
+  closed?: () => void;
 }
 
 const backdrop = document.getElementById("quickFormBackdrop")!;
@@ -81,6 +85,7 @@ const modal = new Modal(backdrop, {
   closeOnEsc: true,
   onOpen: () => setTimeout(() => fieldsEl.querySelector<HTMLElement>("input, textarea, select")?.focus(), 50),
   onClosed: () => {
+    spec?.closed?.();
     spec = null;
     values = {};
   },
@@ -122,7 +127,7 @@ function render(seed: boolean): void {
     if (seed) {
       for (const f of fields) {
         if (f.kind === "presets" || f.key in values) continue;
-        if (f.kind === "chips") values[f.key] = [...(f.value ?? [])];
+        if (f.kind === "custom") values[f.key] = [...(f.value ?? [])];
         else if (f.kind === "select") values[f.key] = f.value ?? f.options[0]?.value ?? "";
         else values[f.key] = f.value ?? "";
       }
@@ -223,32 +228,18 @@ function buildField(field: QuickField): HTMLElement {
       wrap.appendChild(select);
       break;
     }
-    case "chips": {
-      const row = document.createElement("div");
-      row.className = "quick-form-chips";
-      const chosen = new Set(values[field.key] as string[]);
-      if (field.options.length === 0) {
-        const none = document.createElement("span");
-        none.className = "subhint";
-        none.textContent = field.emptyText ?? "Nothing to choose from.";
-        row.appendChild(none);
-      }
-      for (const o of field.options) {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = "quick-form-chip";
-        chip.textContent = o.label;
-        if (o.color) chip.style.borderColor = o.color;
-        chip.classList.toggle("active", chosen.has(o.value));
-        chip.addEventListener("click", () => {
-          if (chosen.has(o.value)) chosen.delete(o.value);
-          else chosen.add(o.value);
-          values[field.key] = [...chosen];
-          chip.classList.toggle("active", chosen.has(o.value));
-        });
-        row.appendChild(chip);
-      }
-      wrap.appendChild(row);
+    case "custom": {
+      const host = document.createElement("div");
+      wrap.appendChild(host);
+      // The control inside is the tool's, so the label has no input to name.
+      label.removeAttribute("for");
+      field.draw(
+        host,
+        () => values[field.key] as string[],
+        (next) => {
+          values[field.key] = next;
+        },
+      );
       break;
     }
     case "presets": {

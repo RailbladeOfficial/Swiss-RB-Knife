@@ -4284,14 +4284,35 @@ function openTemplateEditor(board: Board, template: CardTemplate | null): void {
   modal.open();
 }
 
-/** The editor's tag row: the chips chosen, then the same search the card uses. */
-function renderTemplateTags(board: Board): HTMLInputElement {
-  const host = document.getElementById("kbTemplateTags")!;
+/** The editor's tag row. */
+function renderTemplateTags(board: Board): void {
+  renderTagPick(
+    document.getElementById("kbTemplateTags")!,
+    board,
+    () => [...templateEditTagIds],
+    (next) => {
+      templateEditTagIds = new Set(next);
+    },
+  );
+}
+
+/** A tag row for something that is not a card yet: the chips chosen, then the
+ *  same search the card uses. The template editor and the Add Task quick action
+ *  both draw theirs with this. Tags are held to the same per-category limits a
+ *  card is, since this is what a card starts with. */
+function renderTagPick(
+  host: HTMLElement,
+  board: Board,
+  get: () => string[],
+  set: (next: string[]) => void,
+): HTMLInputElement {
+  const redraw = (): HTMLInputElement => renderTagPick(host, board, get, set);
+  const chosen = new Set(get());
   host.replaceChildren();
 
   for (const category of board.tagCategories) {
     for (const tag of board.tags) {
-      if (tag.categoryId !== category.id || !templateEditTagIds.has(tag.id)) continue;
+      if (tag.categoryId !== category.id || !chosen.has(tag.id)) continue;
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "kb-tag-chip-btn";
@@ -4299,8 +4320,8 @@ function renderTemplateTags(board: Board): HTMLInputElement {
       chip.title = `${tag.name}, click to take it off`;
       paintTagChip(chip, tagColor(tag, board.tagCategories), true);
       chip.addEventListener("click", () => {
-        templateEditTagIds.delete(tag.id);
-        renderTemplateTags(board);
+        set(get().filter((id) => id !== tag.id));
+        redraw();
       });
       host.appendChild(chip);
     }
@@ -4315,18 +4336,18 @@ function renderTemplateTags(board: Board): HTMLInputElement {
   host.appendChild(search);
   wireTagSearch(search, {
     board,
-    has: (id) => templateEditTagIds.has(id),
+    has: (id) => get().includes(id),
     toggle: (tag) => {
-      if (templateEditTagIds.has(tag.id)) {
-        templateEditTagIds.delete(tag.id);
+      const now = get();
+      if (now.includes(tag.id)) {
+        set(now.filter((id) => id !== tag.id));
         return;
       }
-      // The same limit a card is held to, since this is what a card starts with.
-      const result = addTagWithinLimit(board, [...templateEditTagIds], tag.id);
+      const result = addTagWithinLimit(board, now, tag.id);
       if (!result.ok) flash(result.error, "error");
-      else templateEditTagIds = new Set(result.tagIds);
+      else set(result.tagIds);
     },
-    after: () => renderTemplateTags(board),
+    after: redraw,
     emptyText: "This board has no tags yet.",
   });
   return search;
@@ -9453,11 +9474,17 @@ function quickAddTaskAdvanced(target: KanbanTarget | undefined): QuickField[] {
     { kind: "select", key: "effort", label: "Effort", options: levels(effortChoices()), value: NO_LEVEL },
     { kind: "date", key: "due", label: "Due Date" },
     {
-      kind: "chips",
+      kind: "custom",
       key: "tags",
       label: "Tags",
-      options: (target?.tags ?? []).map((t) => ({ value: t.id, label: `${t.category}: ${t.name}` })),
-      emptyText: "This board has no tags yet.",
+      draw: (host, get, set) => {
+        const board = getBoard(target?.id ?? null);
+        if (!board) return;
+        // Changing Board redraws this, and the old board's tags mean nothing here.
+        set(get().filter((id) => board.tags.some((t) => t.id === id)));
+        host.className = "kb-template-tags";
+        renderTagPick(host, board, get, set);
+      },
     },
   ];
 }
@@ -9501,6 +9528,7 @@ export function quickAddTask(): void {
       ];
     },
     advanced: (v) => quickAddTaskAdvanced(targetOf(v) ?? startBoard),
+    closed: closeTagSearch,
     submit: async (v) => {
       const title = String(v.title).trim();
       if (!title) {

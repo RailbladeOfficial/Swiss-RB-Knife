@@ -13,6 +13,17 @@ import { slice } from "./_source.mjs";
    Board changes) still holds the OLD value. Assigning a value no option has
    leaves nothing selected rather than falling back, so the form showed a blank
    Column and Add Task failed with "That column is no longer on <board>". */
+test("Add Task picks tags with the card's own tag search, limits included", () => {
+  const advanced = slice("src/tool/kanban.ts", "function quickAddTaskAdvanced(", "\n}");
+  assert.match(advanced, /renderTagPick\(host, board, get, set\)/, "Add Task draws its own tag list");
+  assert.match(advanced, /board\.tags\.some\(/, "changing Board keeps the old board's tags");
+  const pick = slice("src/tool/kanban.ts", "function renderTagPick(", "\n}");
+  assert.match(pick, /wireTagSearch\(search,/, "the picker is not the card's tag search");
+  assert.match(pick, /addTagWithinLimit\(/, "a category's limit is ignored until the task is added");
+  const form = slice("src/tool/kanban.ts", "export function quickAddTask(", "\n}");
+  assert.match(form, /closed: closeTagSearch/, "closing the form can leave the tag list on screen");
+});
+
 test("a select redrawn with new options falls back to its first one", () => {
   const select = slice("src/core/quick-form.ts", 'case "select": {', "break;");
   assert.match(
