@@ -930,6 +930,25 @@ button:hover {
   padding: 4px 10px;
 }
 
+/* Ring beside a settings button's label while its work runs (Export and Import
+   on the Data tab). Takes the button's own text color, so it suits any theme. */
+@keyframes settings-btn-spin {
+  to { transform: rotate(360deg); }
+}
+
+.settings-btn-spinner {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: settings-btn-spin 0.7s linear infinite;
+}
+
 /* Hairline between groups of settings rows. Shared for the same reason. */
 .settings-section-divider {
   border-top: 1px solid var(--color-border);

@@ -264,6 +264,28 @@ test("the Data tab has the controls the module expects", () => {
   }
 });
 
+test("Export and Import show they are working until they finish", () => {
+  /* The button only dimmed, so a slow export looked like one that had failed
+     until the toast arrived. Both buttons have to spin, and both have to be put
+     back in a finally, or a failure leaves one spinning forever. */
+  const src = read("src/core/data-transfer.ts");
+  for (const [fn, label] of [["doExport", "Exporting…"], ["doImport", "Importing…"]]) {
+    const start = src.indexOf(`async function ${fn}(`);
+    assert.ok(start >= 0, `${fn} is gone`);
+    const body = src.slice(start, src.indexOf("\n}", start));
+    const working = body.indexOf(`showWorking(button, "${label}")`);
+    assert.ok(working >= 0, `${fn} never shows that it is working`);
+    assert.ok(working < body.indexOf("await invoke"), `${fn} starts its spinner after the work`);
+    assert.match(body, /finally \{\s*done\(\);/, `${fn} can leave its spinner running`);
+  }
+  assert.match(src, /className = "settings-btn-spinner"/, "the working state has no spinner");
+  assert.match(
+    read("src/core/shell.css"),
+    /\.settings-btn-spinner \{[^}]*animation: settings-btn-spin/,
+    "the spinner has no style, so nothing is drawn",
+  );
+});
+
 test("the per-tool export is gone, all of it", () => {
   /* Seven hand-written gather/apply pairs, a dropdown, a per-tool badge and a
      bespoke sealing format for the one tool that encrypts. Replaced by a zip of

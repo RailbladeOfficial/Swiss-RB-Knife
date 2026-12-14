@@ -249,11 +249,31 @@ function wire(): void {
    EXPORT
 ----------------------------------------------------------------------------- */
 
+/** Shows a button as working: a spinner beside `busyLabel`, and no second press.
+ *  Returns the function that puts the button back.
+ *
+ *  Zipping or unpacking a folder with attachments in it takes long enough that
+ *  a button which only dims reads as a failure. */
+function showWorking(button: HTMLButtonElement, busyLabel: string): () => void {
+  const restingLabel = button.textContent ?? "";
+  const spinner = document.createElement("span");
+  spinner.className = "settings-btn-spinner";
+  spinner.setAttribute("aria-hidden", "true");
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  button.replaceChildren(spinner, busyLabel);
+  return () => {
+    button.textContent = restingLabel;
+    button.removeAttribute("aria-busy");
+    button.disabled = false;
+  };
+}
+
 async function doExport(): Promise<void> {
   const button = document.getElementById("dataExportBtn") as HTMLButtonElement;
-  // Zipping a folder with attachments in it is not instant, and a second press
-  // would open a second dialog over the first.
-  button.disabled = true;
+  // Disabled as well as spinning: a second press would open a second dialog
+  // over the first.
+  const done = showWorking(button, "Exporting…");
   try {
     const written = await invoke<string | null>("export_app_data");
     if (written === null) return; // dialog closed
@@ -262,7 +282,7 @@ async function doExport(): Promise<void> {
     devError("[data] export failed", err);
     flashFn(`Export failed: ${String(err)}`, "error", 9000);
   } finally {
-    button.disabled = false;
+    done();
   }
 }
 
@@ -272,7 +292,7 @@ async function doExport(): Promise<void> {
 
 async function doImport(): Promise<void> {
   const button = document.getElementById("dataImportBtn") as HTMLButtonElement;
-  button.disabled = true;
+  const done = showWorking(button, "Importing…");
   try {
     /* Unpacks to a staging folder and touches nothing live. Every reason to
        refuse an archive (not ours, from a newer build, an entry pointing
@@ -320,7 +340,7 @@ async function doImport(): Promise<void> {
     devError("[data] import failed", err);
     flashFn(`Import failed: ${String(err)}`, "error", 9000);
   } finally {
-    button.disabled = false;
+    done();
   }
 }
 
