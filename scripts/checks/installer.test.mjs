@@ -11,7 +11,10 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { ROOT, exists, read, slice } from "./_source.mjs";
@@ -280,4 +283,94 @@ test("the wizard and the artwork are the same color", () => {
     hex(rgb("MAGENTA").slice().reverse()),
     "the progress bar color is not the artwork's magenta, byte-reversed",
   );
+});
+
+/* -----------------------------------------------------------------------------
+   THE AGENT HELPER, WHICH AN AGENT KEEPS RUNNING THROUGH AN INSTALL
+----------------------------------------------------------------------------- */
+
+test("the installer and uninstaller both free the agent helper before touching it", () => {
+  const src = nsi().replace(/\r\n/g, "\n");
+  const install = src.slice(src.indexOf("\nSection Install\n"), src.indexOf("\nSection Uninstall\n"));
+  const uninstall = src.slice(src.indexOf("\nSection Uninstall\n"));
+  const free = '!insertmacro SrbkFreeHelper "$INSTDIR" "{{this}}"';
+  assert.ok(install.includes(`{{#each binaries}}\n    ${free}\n    File /a`), "the helper is copied over a running one");
+  assert.ok(uninstall.includes(`{{#each binaries}}\n    ${free}\n`), "the uninstaller trips over a running helper");
+});
+
+test("a running agent helper steps aside, and is cleaned up by a later install", async (t) => {
+  /* The installer stopped when Claude Code was connected (card 337), so this
+     runs the real macro, compiled by the NSIS that Tauri builds with, against a
+     program that really is running. */
+  const makensis = path.join(process.env.LOCALAPPDATA ?? "", "tauri", "NSIS", "makensis.exe");
+  if (process.platform !== "win32" || !fs.existsSync(makensis)) {
+    t.skip("needs the NSIS that `npm run tauri build` downloads");
+    return;
+  }
+  const src = nsi().replace(/\r\n/g, "\n");
+  const start = src.indexOf("!macro SrbkFreeHelper");
+  const end = src.indexOf("; End of SrbkFreeHelper.");
+  assert.ok(start >= 0 && end > start, "the macro or its end marker is gone");
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "srbk-installer-test-"));
+  const helper = path.join(dir, "srbk-agent.exe");
+  let agent = null;
+  try {
+    const script = path.join(dir, "test.nsi");
+    const setup = path.join(dir, "setup.exe");
+    fs.writeFileSync(path.join(dir, "new-helper.txt"), "new");
+    fs.writeFileSync(
+      script,
+      [
+        "Unicode true",
+        "RequestExecutionLevel user",
+        "SilentInstall silent",
+        "!include LogicLib.nsh",
+        `OutFile "${setup}"`,
+        "!macro SrbkDeleteAtRestart PATH",
+        "!macroend",
+        src.slice(start, end),
+        "Section",
+        `  SetOutPath "${dir}"`,
+        `  !insertmacro SrbkFreeHelper "${dir}" "srbk-agent.exe"`,
+        `  File "/oname=srbk-agent.exe" "${path.join(dir, "new-helper.txt")}"`,
+        "SectionEnd",
+      ].join("\n"),
+    );
+    const built = spawnSync(makensis, ["/V2", script], { encoding: "utf8" });
+    assert.equal(built.status, 0, `the macro does not compile:\n${built.stdout}${built.stderr}`);
+    const install = () => {
+      const run = spawnSync(setup, ["/S"], { timeout: 30000 });
+      assert.equal(run.status, 0, "the install did not finish");
+      assert.equal(fs.readFileSync(helper, "utf8"), "new", "the new helper was not installed");
+    };
+    const aside = () => fs.readdirSync(dir).filter((n) => n.startsWith("srbk-agent.exe.old-"));
+
+    // cmd.exe waiting on its input stands in for a connected agent's helper.
+    fs.copyFileSync(path.join(process.env.SystemRoot, "System32", "cmd.exe"), helper);
+    agent = spawn(helper, ["/d", "/q", "/k"], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+    await once(agent, "spawn");
+
+    install();
+    assert.equal(aside().length, 1, "the running helper was not moved aside");
+    assert.equal(agent.exitCode, null, "the connected agent's helper was killed");
+
+    install();
+    assert.equal(aside().length, 1, "a copy that is still running was lost or doubled");
+
+    const exited = once(agent, "exit");
+    agent.kill();
+    await exited;
+    agent = null;
+    install();
+    assert.deepEqual(aside(), [], "the old helper was never cleaned up");
+  } finally {
+    if (agent) {
+      const exited = once(agent, "exit");
+      agent.kill();
+      await exited;
+    }
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+  assert.ok(!fs.existsSync(dir), "the test left its folder in Temp");
 });

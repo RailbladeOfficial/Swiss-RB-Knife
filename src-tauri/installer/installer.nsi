@@ -930,6 +930,50 @@ Section WebView2
   ${EndIf}
 SectionEnd
 
+; SRBK: the agent helper (srbk-agent.exe) is started by the AI agent, not by the
+; app, and stays running for the agent's whole session. CheckIfAppIsRunning
+; closes only the app, so with an agent connected the helper is still locked when
+; the new one is copied in, and the install stopped there. Windows will not
+; overwrite or delete a running exe, but it will rename one: the running copy
+; steps aside, the agent carries on with it, and the next agent to start gets the
+; new one. scripts/build-agent.mjs does the same for dev builds.
+;
+; scripts/checks/installer.test.mjs builds and runs the macro below, so its
+; first and last lines are markers the test reads. SrbkDeleteAtRestart is apart
+; from it so that the test can leave Windows' restart list alone.
+!macro SrbkDeleteAtRestart PATH
+  ; 4 is MOVEFILE_DELAY_UNTIL_REBOOT. Not Delete /REBOOTOK, which would also make
+  ; the last page ask for a restart nobody needs. A folder goes only if empty.
+  System::Call 'kernel32::MoveFileEx(w "${PATH}", p 0, i 4)'
+!macroend
+
+!macro SrbkFreeHelper DIR EXE
+  Push $R7
+  Push $R8
+  ; Copies set aside by earlier installs. One still running stays for next time.
+  FindFirst $R7 $R8 "${DIR}\${EXE}.old-*"
+  ${DoWhile} $R8 != ""
+    Delete "${DIR}\$R8"
+    FindNext $R7 $R8
+  ${Loop}
+  FindClose $R7
+
+  ClearErrors
+  Delete "${DIR}\${EXE}"
+  ${If} ${Errors}
+    StrCpy $R8 1
+    ${DoWhile} ${FileExists} "${DIR}\${EXE}.old-$R8"
+      IntOp $R8 $R8 + 1
+    ${Loop}
+    Rename "${DIR}\${EXE}" "${DIR}\${EXE}.old-$R8"
+    !insertmacro SrbkDeleteAtRestart "${DIR}\${EXE}.old-$R8"
+  ${EndIf}
+  ClearErrors
+  Pop $R8
+  Pop $R7
+!macroend
+; End of SrbkFreeHelper.
+
 Section Install
   SetOutPath $INSTDIR
 
@@ -952,6 +996,7 @@ Section Install
 
   ; Copy external binaries
   {{#each binaries}}
+    !insertmacro SrbkFreeHelper "$INSTDIR" "{{this}}"
     File /a "/oname={{this}}" "{{no-escape @key}}"
   {{/each}}
 
@@ -1087,7 +1132,7 @@ Section Uninstall
 
   ; Delete external binaries
   {{#each binaries}}
-    Delete "$INSTDIR\\{{this}}"
+    !insertmacro SrbkFreeHelper "$INSTDIR" "{{this}}"
   {{/each}}
 
   ; Delete app associations
@@ -1112,7 +1157,12 @@ Section Uninstall
   {{#each resources_ancestors}}
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"
   {{/each}}
+  ClearErrors
   RMDir "$INSTDIR"
+  ; SRBK: a helper an agent is still running keeps the folder here until restart.
+  ${If} ${Errors}
+    !insertmacro SrbkDeleteAtRestart "$INSTDIR"
+  ${EndIf}
 
   ; Remove shortcuts if not updating
   ${If} $UpdateMode <> 1
