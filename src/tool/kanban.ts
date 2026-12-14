@@ -4305,8 +4305,9 @@ function renderTagPick(
   board: Board,
   get: () => string[],
   set: (next: string[]) => void,
+  searchFirst = false,
 ): HTMLInputElement {
-  const redraw = (): HTMLInputElement => renderTagPick(host, board, get, set);
+  const redraw = (): HTMLInputElement => renderTagPick(host, board, get, set, searchFirst);
   const chosen = new Set(get());
   host.replaceChildren();
 
@@ -4333,7 +4334,8 @@ function renderTagPick(
   search.placeholder = "Find a tag";
   search.spellcheck = false;
   search.autocomplete = "off";
-  host.appendChild(search);
+  if (searchFirst) host.prepend(search);
+  else host.appendChild(search);
   wireTagSearch(search, {
     board,
     has: (id) => get().includes(id),
@@ -4351,6 +4353,24 @@ function renderTagPick(
     emptyText: "This board has no tags yet.",
   });
   return search;
+}
+
+/** The tag row on the two screens that make cards from outside Kanban: Add Task
+ *  and the Whiteboard's Send to Kanban. The finder stays put on its own line,
+ *  with the chosen tags under it. Tags the board doesn't have are dropped, since
+ *  both screens redraw this when Board changes. */
+export function drawNewCardTags(
+  host: HTMLElement,
+  boardId: string | null,
+  get: () => string[],
+  set: (next: string[]) => void,
+): void {
+  const board = getBoard(boardId);
+  host.replaceChildren();
+  if (!board) return;
+  set(get().filter((id) => board.tags.some((t) => t.id === id)));
+  host.className = "kb-template-tags kb-new-card-tags";
+  renderTagPick(host, board, get, set, true);
 }
 
 function saveTemplateEditor(): void {
@@ -9432,8 +9452,6 @@ export interface KanbanTarget {
   id: string;
   name: string;
   columns: { id: string; title: string }[];
-  /** The board's tags still in use, in the order its setup lists them. */
-  tags: { id: string; name: string; category: string }[];
 }
 
 /** Every board, in the order the gallery shows them, or null while Kanban is
@@ -9444,13 +9462,6 @@ export function kanbanTargets(): KanbanTarget[] | null {
     id: b.id,
     name: b.name,
     columns: b.columns.map((c) => ({ id: c.id, title: c.title })),
-    tags: b.tagCategories
-      .filter((cat) => cat.status === "active")
-      .flatMap((cat) =>
-        b.tags
-          .filter((t) => t.categoryId === cat.id && t.status === "active")
-          .map((t) => ({ id: t.id, name: t.name, category: cat.name })),
-      ),
   }));
 }
 
@@ -9477,14 +9488,7 @@ function quickAddTaskAdvanced(target: KanbanTarget | undefined): QuickField[] {
       kind: "custom",
       key: "tags",
       label: "Tags",
-      draw: (host, get, set) => {
-        const board = getBoard(target?.id ?? null);
-        if (!board) return;
-        // Changing Board redraws this, and the old board's tags mean nothing here.
-        set(get().filter((id) => board.tags.some((t) => t.id === id)));
-        host.className = "kb-template-tags";
-        renderTagPick(host, board, get, set);
-      },
+      draw: (host, get, set) => drawNewCardTags(host, target?.id ?? null, get, set),
     },
   ];
 }

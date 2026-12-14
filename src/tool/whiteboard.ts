@@ -74,6 +74,7 @@ import {
   leftOffNote,
   addImageCardFromElsewhere,
   attachImageToCard,
+  drawNewCardTags,
   findCardsOnBoard,
   effortChoices,
   priorityChoices,
@@ -87,6 +88,7 @@ import {
   type IncomingCard,
   type KanbanTarget,
 } from "./kanban";
+import { closeTagSearch } from "./kanban-card";
 import {
   MAX_TITLE_LEN,
   NO_LEVEL,
@@ -3397,29 +3399,14 @@ function syncSendFields(): void {
 }
 
 function renderSendTags(): void {
-  const board = sendTargets.find((t) => t.id === sendBoardSel.value);
-  sendTagsEl.replaceChildren();
-  if (!board || board.tags.length === 0) {
-    const none = document.createElement("span");
-    none.className = "wb-send-none";
-    none.textContent = "No tags";
-    sendTagsEl.appendChild(none);
-    return;
-  }
-  for (const tag of board.tags) {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "toggle-btn wb-tag-chip";
-    chip.textContent = tag.name;
-    chip.title = tag.category;
-    chip.classList.toggle("active", sendTagIds.has(tag.id));
-    chip.addEventListener("click", () => {
-      if (sendTagIds.has(tag.id)) sendTagIds.delete(tag.id);
-      else sendTagIds.add(tag.id);
-      chip.classList.toggle("active", sendTagIds.has(tag.id));
-    });
-    sendTagsEl.appendChild(chip);
-  }
+  drawNewCardTags(
+    sendTagsEl,
+    sendBoardSel.value || null,
+    () => [...sendTagIds],
+    (next) => {
+      sendTagIds = new Set(next);
+    },
+  );
 }
 
 /** The cards matching the search, best first. Picking one is what Send sends
@@ -3622,7 +3609,10 @@ function wireSendModal(): void {
       syncSendFields();
     },
   });
-  sendModal = new Modal(document.getElementById("wbSendBackdrop")!, { tabs: sendTabs });
+  sendModal = new Modal(document.getElementById("wbSendBackdrop")!, {
+    tabs: sendTabs,
+    onClosed: closeTagSearch,
+  });
   sendBoardSel = document.getElementById("wbSendBoard") as HTMLSelectElement;
   sendColumnSel = document.getElementById("wbSendColumn") as HTMLSelectElement;
   sendList = document.getElementById("wbSendList")!;

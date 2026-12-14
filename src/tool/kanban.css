@@ -3248,6 +3248,13 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
   gap: 4px;
 }
 
+/* Add Task and Send to Kanban: the finder keeps a line to itself, so picking a
+   tag never moves it, and the chosen tags wrap underneath. */
+.kb-new-card-tags .kb-tag-search {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+}
+
 /* Tags per Card in the category editor: room for two digits and the
    placeholder that says empty means no limit. */
 .kb-tag-limit-input {

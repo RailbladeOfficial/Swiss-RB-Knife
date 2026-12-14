@@ -13,15 +13,24 @@ import { slice } from "./_source.mjs";
    Board changes) still holds the OLD value. Assigning a value no option has
    leaves nothing selected rather than falling back, so the form showed a blank
    Column and Add Task failed with "That column is no longer on <board>". */
-test("Add Task picks tags with the card's own tag search, limits included", () => {
-  const advanced = slice("src/tool/kanban.ts", "function quickAddTaskAdvanced(", "\n}");
-  assert.match(advanced, /renderTagPick\(host, board, get, set\)/, "Add Task draws its own tag list");
-  assert.match(advanced, /board\.tags\.some\(/, "changing Board keeps the old board's tags");
+test("Add Task and Send to Kanban pick tags with the card's own tag search, limits included", () => {
+  const screens = {
+    "Add Task": slice("src/tool/kanban.ts", "function quickAddTaskAdvanced(", "\n}"),
+    "Send to Kanban": slice("src/tool/whiteboard.ts", "function renderSendTags(", "\n}"),
+  };
+  for (const [name, src] of Object.entries(screens)) {
+    assert.match(src, /drawNewCardTags\(/, `${name} draws its own tag list`);
+  }
+  const shared = slice("src/tool/kanban.ts", "export function drawNewCardTags(", "\n}");
+  assert.match(shared, /board\.tags\.some\(/, "changing Board keeps the old board's tags");
+  assert.match(shared, /renderTagPick\(host, board, get, set, true\)/, "the chosen tags are not under the finder");
   const pick = slice("src/tool/kanban.ts", "function renderTagPick(", "\n}");
+  assert.match(pick, /if \(searchFirst\) host\.prepend\(search\);/, "the finder is not put first");
   assert.match(pick, /wireTagSearch\(search,/, "the picker is not the card's tag search");
-  assert.match(pick, /addTagWithinLimit\(/, "a category's limit is ignored until the task is added");
-  const form = slice("src/tool/kanban.ts", "export function quickAddTask(", "\n}");
-  assert.match(form, /closed: closeTagSearch/, "closing the form can leave the tag list on screen");
+  assert.match(pick, /addTagWithinLimit\(/, "a category's limit is ignored until the card is made");
+  // Closing either form takes the open list down with it.
+  assert.match(slice("src/tool/kanban.ts", "export function quickAddTask(", "\n}"), /closed: closeTagSearch/);
+  assert.match(slice("src/tool/whiteboard.ts", "sendModal = new Modal(", "});"), /onClosed: closeTagSearch/);
 });
 
 test("a select redrawn with new options falls back to its first one", () => {

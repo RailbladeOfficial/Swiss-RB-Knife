@@ -636,11 +636,6 @@ body[data-active-tool="productivity/whiteboard"] #productivity-tool-whiteboard {
 }
 
 .wb-dest-group .toggle-btn,
-.wb-send-tags .toggle-btn {
-  padding: 4px 10px;
-  font-size: 0.8rem;
-}
-
 .wb-card-results {
   display: flex;
   flex-direction: column;
@@ -721,12 +716,6 @@ body[data-active-tool="productivity/whiteboard"] #productivity-tool-whiteboard {
 .wb-field-label {
   font-size: 0.75rem;
   opacity: 0.7;
-}
-
-.wb-send-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
 }
 
 /* Cancel on its own at the left, the two sends together at the right. */
