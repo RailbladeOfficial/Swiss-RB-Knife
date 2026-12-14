@@ -930,6 +930,12 @@ button:hover {
   padding: 4px 10px;
 }
 
+/* The extra choice in a confirm, set off from its message and its buttons. */
+.app-confirm-toggle-row {
+  width: 100%;
+  text-align: left;
+}
+
 /* Ring beside a settings button's label while its work runs (Export and Import
    on the Data tab). Takes the button's own text color, so it suits any theme. */
 @keyframes settings-btn-spin {

@@ -2429,7 +2429,7 @@ initToolStore({ flash: (msg, kind, ms) => flash(msg, kind ?? "success", ms) });
 ============================================================================= */
 
 let _appConfirmModal: Modal | null = null;
-let appConfirmAction: (() => void) | null = null;
+let appConfirmAction: ((toggled: boolean) => void) | null = null;
 let appConfirmReturn: (() => void) | null = null;
 
 function getAppConfirmModal(): Modal {
@@ -2455,13 +2455,17 @@ function getAppConfirmModal(): Modal {
     back?.();
   };
   document.getElementById("appConfirmCancelBtn")!.addEventListener("click", dismiss);
+  const toggle = document.getElementById("appConfirmToggle") as HTMLInputElement;
+  toggle.addEventListener("change", () => {
+    document.getElementById("appConfirmToggleState")!.textContent = toggle.checked ? "On" : "Off";
+  });
   document.getElementById("appConfirmOkBtn")!.addEventListener("click", () => {
     // Captured before the close, because onClosed clears both.
     const action = appConfirmAction;
     appConfirmAction = null;
     appConfirmReturn = null;
     _appConfirmModal!.close({ handoff: true });
-    action?.();
+    action?.(toggle.checked);
   });
   return _appConfirmModal;
 }
@@ -2477,8 +2481,11 @@ export function appConfirm(
     reopen?: () => void;
     /** Nothing to decide, only something to read: one plain button, no Cancel. */
     notice?: boolean;
+    /** One extra choice, as a switch under the message. Always starts off, and
+     *  its answer is handed to the action. */
+    toggleLabel?: string;
   },
-  onConfirm: () => void,
+  onConfirm: (toggled: boolean) => void,
 ): void {
   // Handoff, so the parent keeps its tab and its scroll position.
   if (settingsModal.isOpen) settingsModal.close({ handoff: true });
@@ -2492,6 +2499,11 @@ export function appConfirm(
   // must not leave the next real confirm without its Cancel or its warning color.
   okBtn.classList.toggle("danger-btn", !opts.notice);
   document.getElementById("appConfirmCancelBtn")!.style.display = opts.notice ? "none" : "";
+  // Put back on every open too, so one confirm's choice never reaches the next.
+  (document.getElementById("appConfirmToggle") as HTMLInputElement).checked = false;
+  document.getElementById("appConfirmToggleState")!.textContent = "Off";
+  document.getElementById("appConfirmToggleName")!.textContent = opts.toggleLabel ?? "";
+  document.getElementById("appConfirmToggleRow")!.style.display = opts.toggleLabel ? "" : "none";
   appConfirmAction = onConfirm;
   appConfirmReturn = opts.reopen ?? null;
   modal.open();
@@ -2543,12 +2555,23 @@ settingsReset.addEventListener("click", () => {
       title: "Reset App Settings?",
       message:
         "Every app setting goes back to its default, including your theme, sounds, sidebar " +
-        "and right-click menu, and App Lock turns off. Your tools' data isn't touched.",
+        "and right-click menu. Your tools' data isn't touched." +
+        (settings.appLock ? " App Lock stays on unless you reset it too." : ""),
       confirmLabel: "Reset App Settings",
+      // Only a choice while there is a lock to lose.
+      toggleLabel: settings.appLock ? "Also Reset App Lock:" : undefined,
       reopen: back,
     },
-    () => {
-      setSettings({ ...DEFAULT_SETTINGS, sidebarItems: freshSidebarItems() });
+    (resetLock) => {
+      const { appLock, lockCredentialType } = settings;
+      setSettings({
+        ...DEFAULT_SETTINGS,
+        sidebarItems: freshSidebarItems(),
+        // The type goes with the lock: it decides which screen asks for it.
+        ...(resetLock ? {} : { appLock, lockCredentialType }),
+      });
+      // The stored PIN or password goes too, as when App Lock is switched off.
+      if (resetLock) void invoke("clear_lock_hash").catch((err) => devError("[lock] could not clear", err));
       applySettings();
       // Not part of applySettings, so without this the "N of M shown" beside
       // Customize keeps the old count.

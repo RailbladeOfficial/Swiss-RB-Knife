@@ -130,6 +130,15 @@ test("Reset App Settings asks first, comes back, and updates the row count", () 
   );
 });
 
+test("Reset App Settings keeps App Lock unless its switch is turned on", () => {
+  const reset = slice("src/core/shell.ts", 'settingsReset.addEventListener("click"', "\n});");
+  assert.match(reset, /\.\.\.\(resetLock \? \{\} : \{ appLock, lockCredentialType \}\)/, "a reset drops App Lock unasked");
+  assert.match(reset, /if \(resetLock\) void invoke\("clear_lock_hash"\)/, "resetting App Lock leaves its PIN on disk");
+  const confirm = slice("src/core/shell.ts", "export function appConfirm(", "\n}");
+  assert.match(confirm, /"appConfirmToggle"\) as HTMLInputElement\)\.checked = false/, "the switch remembers the last answer");
+  assert.match(confirm, /opts\.toggleLabel \? "" : "none"/, "other confirms show the switch");
+});
+
 test("the title bar drags without swallowing its right-click", () => {
   const html = read("index.html");
   assert.match(html, /<div id="titleBar" data-tauri-drag-region="deep">/, "the title bar is no longer a drag region");
