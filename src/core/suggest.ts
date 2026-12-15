@@ -13,7 +13,10 @@
    WHEN IT OPENS. Not on focus: a list springing open every time you tab
    through a form is noise over the fields you are trying to read. It opens
    when you start typing, when you press Down, or when you click the arrow at
-   the right of the field, and the arrow closes it again. It closes when you
+   the right of the field, and the arrow closes it again. Typing and Down
+   both show only what matches a half-typed name; Down on an empty field, or
+   on one that already holds a whole choice, shows everything so you can
+   switch. The arrow always shows everything: it is for browsing. It closes when you
    pick, press Escape, Tab away, or click anywhere else.
 
    SIZED LIKE A MENU. At most eight and a half rows, the half row being the
@@ -22,9 +25,10 @@
    taller than the room on the side it is on, so nothing is cut off by the
    window's edge.
 
-   KEYS: Down/Up move through it, Enter takes the highlighted row, Escape
-   closes it. Enter with nothing highlighted, and Tab, are left alone, so a
-   form that adds on Enter still does and Tab still moves on.
+   KEYS: Down/Up move through it, Enter takes the highlighted row, Tab takes
+   it too and then moves on as usual, Escape closes it. Enter and Tab with
+   nothing highlighted are left alone, so a form that adds on Enter still
+   does and Tab still moves on.
 
    A pick sets the field and sends it the same "input" and "change" events
    typing would, so a tool's drafts, previews and fill-ins run as normal.
@@ -40,6 +44,28 @@ const MAX_ROWS = 8.5;
 const EDGE_GAP = 6;
 const ANCHOR_GAP = 3;
 const MAX_MATCHES = 60;
+
+/** How the list was asked for: by typing, by Down, or by the arrow. */
+export type SuggestAsk = "typing" | "down" | "arrow";
+
+/**
+ * What the list shows, from every choice in order and the text in the field.
+ * Empty means the list stays shut.
+ *
+ * Typing narrows to what contains the text. Down does the same for a
+ * half-typed name, since that is what you were looking for, but on an empty
+ * field or one that already holds a whole choice it shows everything, so you
+ * can switch. The arrow always shows everything.
+ */
+export function suggestionsFor(all: string[], text: string, ask: SuggestAsk): string[] {
+  const typed = text.trim().toLowerCase();
+  const isChoice = typed !== "" && all.some((v) => v.toLowerCase() === typed);
+  const everything = ask === "arrow" || !typed || (ask === "down" && isChoice);
+  const matches = (everything ? all : all.filter((v) => v.toLowerCase().includes(typed))).slice(0, MAX_MATCHES);
+  // Typed text that already is the one match leaves nothing to choose.
+  if (ask === "typing" && matches.length === 1 && matches[0].toLowerCase() === typed) return [];
+  return matches;
+}
 
 let panel: HTMLElement | null = null;
 let panelFor: HTMLInputElement | null = null;
@@ -104,14 +130,14 @@ export function attachSuggest(input: HTMLInputElement, source: SuggestSource): v
     input.focus();
     // The arrow shows everything, not only what matches the text already in
     // the field: it is the way to see the choices, not to search them.
-    openSuggest(input, source, true);
+    openSuggest(input, source, "arrow");
   });
   wrap.appendChild(arrow);
 
   input.addEventListener("input", (e) => {
     // Typing opens it. A pick sends "input" too, which must not reopen the
     // list it just closed, and a pick has no inputType.
-    if ((e as InputEvent).inputType !== undefined) openSuggest(input, source, false);
+    if ((e as InputEvent).inputType !== undefined) openSuggest(input, source, "typing");
   });
   input.addEventListener("blur", () => {
     if (panelFor === input) closeSuggest();
@@ -124,7 +150,7 @@ export function attachSuggest(input: HTMLInputElement, source: SuggestSource): v
     if (panelFor !== input || !panel) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        openSuggest(input, source, true);
+        openSuggest(input, source, "down");
       }
       return;
     }
@@ -154,7 +180,12 @@ export function attachSuggest(input: HTMLInputElement, source: SuggestSource): v
       closeSuggest();
       if (input.closest(".modal")) input.blur();
     } else if (e.key === "Tab") {
-      closeSuggest();
+      // A highlighted row is taken, the same as Enter, before focus moves on:
+      // arrowing to a name and tabbing away means that name. Not prevented,
+      // so Tab still moves to the next field, and the pick lands first, so a
+      // fill-in keyed off this field sees the picked name.
+      if (at !== -1) pick(input, rows[at].dataset.value ?? "");
+      else closeSuggest();
     }
   }, { capture: true });
 }
@@ -166,15 +197,11 @@ function pick(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-/** `everything` lists every choice regardless of the text in the field, for
- *  the arrow and Down; typing narrows to what matches. */
-function openSuggest(input: HTMLInputElement, source: SuggestSource, everything: boolean): void {
+function openSuggest(input: HTMLInputElement, source: SuggestSource, ask: SuggestAsk): void {
   if (input.disabled || input.readOnly) return;
   const typed = input.value.trim().toLowerCase();
-  const all = source(input.value.trim());
-  const matches = (everything || !typed ? all : all.filter((v) => v.toLowerCase().includes(typed))).slice(0, MAX_MATCHES);
-  // Typed text that already is the one match leaves nothing to choose.
-  if (matches.length === 0 || (!everything && matches.length === 1 && matches[0].toLowerCase() === typed)) {
+  const matches = suggestionsFor(source(input.value.trim()), input.value, ask);
+  if (matches.length === 0) {
     if (panelFor === input) closeSuggest();
     return;
   }

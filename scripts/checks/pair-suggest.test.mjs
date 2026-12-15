@@ -10,6 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { read, slice, filesUnder } from "./_source.mjs";
+import { suggestionsFor } from "../../src/core/suggest.ts";
 
 test("every suggestion list in the app is drawn by the app, not the OS", () => {
   assert.doesNotMatch(read("index.html"), /<input[^>]*\slist="/, "a field in index.html uses a native datalist");
@@ -85,4 +86,25 @@ test("in a modal, Escape closes the list and leaves the field, so the next one c
   assert.match(esc, /closeSuggest\(\);/);
   assert.match(esc, /if \(input\.closest\("\.modal"\)\) input\.blur\(\);/, "the field keeps focus, so closing the modal takes a third press");
   assert.match(esc, /stopImmediatePropagation\(\)/, "the press that closes the list also reaches the modal and closes it");
+});
+
+/* Found in testing, 2026-12-15: a half-typed name, Tab away, Shift+Tab back
+   and Down showed every choice instead of the ones matching the text. */
+test("Down on a half-typed name shows only what matches; on an empty field or a whole choice it shows everything", () => {
+  const all = ["Groceries", "Gas", "Rent", "Dining Out"];
+  assert.deepEqual(suggestionsFor(all, "gr", "down"), ["Groceries"], "Down ignores the half-typed text");
+  assert.deepEqual(suggestionsFor(all, "  ", "down"), all, "Down on an empty field hides choices");
+  assert.deepEqual(suggestionsFor(all, "rent", "down"), all, "Down on a whole choice leaves nothing to switch to");
+  assert.deepEqual(suggestionsFor(all, "gr", "arrow"), all, "the arrow stopped showing everything");
+  assert.deepEqual(suggestionsFor(all, "g", "typing"), ["Groceries", "Gas", "Dining Out"], "typing does not narrow, or loses the order");
+  assert.deepEqual(suggestionsFor(all, "rent", "typing"), [], "typing a whole choice still opens a one-row list");
+  assert.deepEqual(suggestionsFor(all, "zzz", "down"), [], "a list opens with nothing in it");
+});
+
+/* Found in testing, 2026-12-15: arrowing to a name and pressing Tab moved on
+   but left the field as typed. */
+test("Tab with a row highlighted takes that row, then still moves on", () => {
+  const tab = slice("src/core/suggest.ts", '} else if (e.key === "Tab") {', "}, { capture: true });");
+  assert.match(tab, /if \(at !== -1\) pick\(input, rows\[at\]\.dataset\.value/, "Tab drops the highlighted row");
+  assert.doesNotMatch(tab, /preventDefault/, "Tab no longer moves to the next field");
 });
