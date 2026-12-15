@@ -69,7 +69,7 @@ test("a suggestion list opens on typing, Down or its arrow, never on focus, and 
   const attach = slice("src/core/suggest.ts", "export function attachSuggest(", "\n}");
   assert.doesNotMatch(attach, /addEventListener\("(focus|click)", open/, "the list springs open when the field is focused or clicked");
   assert.match(attach, /arrow\.className = "app-suggest-arrow"/, "the field has no arrow to open the list");
-  assert.match(attach, /inputType !== undefined\) openSuggest\(/, "typing does not open the list");
+  assert.match(attach, /inputType !== undefined\) \{[^}]*openSuggest\(input, source, "typing"\)/, "typing does not open the list");
   // The same eight and a half rows the right-click menus stop at, and kept
   // inside the window on whichever side it opens.
   assert.match(src, /const MAX_ROWS = 8\.5;/, "the list's row cap is not the menus' 8.5");
@@ -89,16 +89,25 @@ test("in a modal, Escape closes the list and leaves the field, so the next one c
 });
 
 /* Found in testing, 2026-12-15: a half-typed name, Tab away, Shift+Tab back
-   and Down showed every choice instead of the ones matching the text. */
-test("Down on a half-typed name shows only what matches; on an empty field or a whole choice it shows everything", () => {
-  const all = ["Groceries", "Gas", "Rent", "Dining Out"];
-  assert.deepEqual(suggestionsFor(all, "gr", "down"), ["Groceries"], "Down ignores the half-typed text");
-  assert.deepEqual(suggestionsFor(all, "  ", "down"), all, "Down on an empty field hides choices");
-  assert.deepEqual(suggestionsFor(all, "rent", "down"), all, "Down on a whole choice leaves nothing to switch to");
-  assert.deepEqual(suggestionsFor(all, "gr", "arrow"), all, "the arrow stopped showing everything");
-  assert.deepEqual(suggestionsFor(all, "g", "typing"), ["Groceries", "Gas", "Dining Out"], "typing does not narrow, or loses the order");
-  assert.deepEqual(suggestionsFor(all, "rent", "typing"), [], "typing a whole choice still opens a one-row list");
-  assert.deepEqual(suggestionsFor(all, "zzz", "down"), [], "a list opens with nothing in it");
+   and Down showed every choice instead of the ones matching the text. The
+   rule is who wrote the text, not whether it is a whole name: "Claude" is
+   both a whole name and the start of "Claude (Work)". */
+test("Down filters text the user typed, and shows everything for text the app put there", () => {
+  const all = ["Claude (Work)", "Groceries", "Claude", "Rent"];
+  assert.deepEqual(suggestionsFor(all, "gr", "down", true), ["Groceries"], "Down ignores the half-typed text");
+  assert.deepEqual(suggestionsFor(all, "Claude", "down", true), ["Claude (Work)", "Claude"], "a typed whole name that starts another should show both, in ranked order");
+  assert.deepEqual(suggestionsFor(all, "Claude", "down", false), all, "a picked or filled-in name gives nothing to switch to");
+  assert.deepEqual(suggestionsFor(all, "  ", "down", true), all, "Down on an empty field hides choices");
+  assert.deepEqual(suggestionsFor(all, "gr", "arrow", true), all, "the arrow stopped showing everything");
+  assert.deepEqual(suggestionsFor(all, "cl", "typing", true), ["Claude (Work)", "Claude"], "typing does not narrow, or loses the order");
+  assert.deepEqual(suggestionsFor(all, "rent", "typing", true), [], "typing a whole name with no longer match still opens a one-row list");
+  assert.deepEqual(suggestionsFor(all, "zzz", "down", true), [], "a list opens with nothing in it");
+});
+
+test("only the user's own typing marks a field's text as typed", () => {
+  const attach = slice("src/core/suggest.ts", "export function attachSuggest(", "\n}");
+  assert.match(attach, /inputType !== undefined\) \{\s*typedText\.set\(input, input\.value\);/, "typing is not remembered, or a pick counts as typing");
+  assert.match(read("src/core/suggest.ts"), /typedText\.get\(input\) === input\.value/, "a value the app wrote since the typing still counts as typed");
 });
 
 /* Found in testing, 2026-12-15: arrowing to a name and pressing Tab moved on

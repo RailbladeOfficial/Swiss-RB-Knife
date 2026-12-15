@@ -13,10 +13,17 @@
    WHEN IT OPENS. Not on focus: a list springing open every time you tab
    through a form is noise over the fields you are trying to read. It opens
    when you start typing, when you press Down, or when you click the arrow at
-   the right of the field, and the arrow closes it again. Typing and Down
-   both show only what matches a half-typed name; Down on an empty field, or
-   on one that already holds a whole choice, shows everything so you can
-   switch. The arrow always shows everything: it is for browsing. It closes when you
+   the right of the field, and the arrow closes it again.
+
+   WHAT DOWN SHOWS turns on who wrote the text, not on whether it happens to
+   be a whole name. Text you typed is a search, so Down shows what matches
+   it: "Claude" typed shows "Claude" and "Claude (Work)". Text the app put
+   there (a pick, a fill-in, a saved entry) is a value, so Down shows
+   everything, to switch it. An empty field shows everything. The arrow
+   always shows everything: it is for browsing. This is the rule MUI's
+   Autocomplete follows (filter only once the input has been edited), and it
+   keeps the WAI-ARIA list-autocomplete promise that the list reflects what
+   was typed. It closes when you
    pick, press Escape, Tab away, or click anywhere else.
 
    SIZED LIKE A MENU. At most eight and a half rows, the half row being the
@@ -52,15 +59,14 @@ export type SuggestAsk = "typing" | "down" | "arrow";
  * What the list shows, from every choice in order and the text in the field.
  * Empty means the list stays shut.
  *
- * Typing narrows to what contains the text. Down does the same for a
- * half-typed name, since that is what you were looking for, but on an empty
- * field or one that already holds a whole choice it shows everything, so you
- * can switch. The arrow always shows everything.
+ * `typedByUser` says the text in the field is what the user typed, rather
+ * than what a pick, a fill-in or saved data put there. Typed text narrows the
+ * list, for typing and Down alike, whole name or not. Text the app put there,
+ * an empty field, and the arrow show everything.
  */
-export function suggestionsFor(all: string[], text: string, ask: SuggestAsk): string[] {
+export function suggestionsFor(all: string[], text: string, ask: SuggestAsk, typedByUser: boolean): string[] {
   const typed = text.trim().toLowerCase();
-  const isChoice = typed !== "" && all.some((v) => v.toLowerCase() === typed);
-  const everything = ask === "arrow" || !typed || (ask === "down" && isChoice);
+  const everything = ask === "arrow" || !typed || (ask === "down" && !typedByUser);
   const matches = (everything ? all : all.filter((v) => v.toLowerCase().includes(typed))).slice(0, MAX_MATCHES);
   // Typed text that already is the one match leaves nothing to choose.
   if (ask === "typing" && matches.length === 1 && matches[0].toLowerCase() === typed) return [];
@@ -70,6 +76,11 @@ export function suggestionsFor(all: string[], text: string, ask: SuggestAsk): st
 let panel: HTMLElement | null = null;
 let panelFor: HTMLInputElement | null = null;
 let teardown: (() => void) | null = null;
+
+/** What the user last typed in each field. The field's text counts as typed
+ *  only while it still equals this, so anything the app writes there since,
+ *  a pick, a fill-in, a reset or a saved entry loaded, makes it a value. */
+const typedText = new WeakMap<HTMLInputElement, string>();
 
 /** Takes the list down. Safe to call when nothing is open. */
 export function closeSuggest(): void {
@@ -137,7 +148,10 @@ export function attachSuggest(input: HTMLInputElement, source: SuggestSource): v
   input.addEventListener("input", (e) => {
     // Typing opens it. A pick sends "input" too, which must not reopen the
     // list it just closed, and a pick has no inputType.
-    if ((e as InputEvent).inputType !== undefined) openSuggest(input, source, "typing");
+    if ((e as InputEvent).inputType !== undefined) {
+      typedText.set(input, input.value);
+      openSuggest(input, source, "typing");
+    }
   });
   input.addEventListener("blur", () => {
     if (panelFor === input) closeSuggest();
@@ -200,7 +214,7 @@ function pick(input: HTMLInputElement, value: string): void {
 function openSuggest(input: HTMLInputElement, source: SuggestSource, ask: SuggestAsk): void {
   if (input.disabled || input.readOnly) return;
   const typed = input.value.trim().toLowerCase();
-  const matches = suggestionsFor(source(input.value.trim()), input.value, ask);
+  const matches = suggestionsFor(source(input.value.trim()), input.value, ask, typedText.get(input) === input.value);
   if (matches.length === 0) {
     if (panelFor === input) closeSuggest();
     return;
