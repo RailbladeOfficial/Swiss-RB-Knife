@@ -117,3 +117,12 @@ test("Tab with a row highlighted takes that row, then still moves on", () => {
   assert.match(tab, /if \(at !== -1\) pick\(input, rows\[at\]\.dataset\.value/, "Tab drops the highlighted row");
   assert.doesNotMatch(tab, /preventDefault/, "Tab no longer moves to the next field");
 });
+
+test("closing any window closes a suggestion list opened in it", () => {
+  // Enter in a quick form's text field submits and closes the form. The list
+  // lives on <body>, so without this it stayed on screen over the next view.
+  const close = read("src/modal/modal.ts").split("  close(opts")[1];
+  assert.ok(close, "Modal.close was not found");
+  const body = close.slice(0, close.indexOf("\n  }\n"));
+  assert.match(body, /closeSuggest\(\)/, "Modal.close leaves a suggestion list on screen");
+});

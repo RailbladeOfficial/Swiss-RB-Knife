@@ -48,6 +48,7 @@
 
 import { isTextEntry } from "../menu/menu";
 import { closeInfoTooltip } from "../core/info-tooltip";
+import { closeSuggest } from "../core/suggest";
 
 export interface ModalOptions {
   /** Close when the dimmed backdrop (outside the panel) is clicked. Default false. */
@@ -589,9 +590,13 @@ export class Modal {
     const i = openStack.indexOf(this);
     if (i !== -1) openStack.splice(i, 1);
 
-    // An (i) bubble belongs to the window it was opened over. It lives on
-    // <body>, not inside the window, so hiding the window does not hide it.
+    // An (i) bubble and a suggestion list belong to the window they were
+    // opened over. Both live on <body>, not inside the window, so hiding the
+    // window does not hide them. A list is only closed by its field's blur,
+    // and a field hidden with its window is not reliably blurred: Enter in a
+    // quick form closed the form and left the list floating.
     closeInfoTooltip();
+    closeSuggest();
 
     this.backdrop.classList.remove("open");
     // Deactivate the shared overlay when the last modal closes
