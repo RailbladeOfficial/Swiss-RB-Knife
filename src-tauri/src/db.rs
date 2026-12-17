@@ -607,7 +607,8 @@ fn fill_sample(conn: &Connection) -> rusqlite::Result<()> {
 #[cfg(test)]
 mod tests {
     /* The database had no tests of its own, so a rusqlite upgrade (0.32 to
-       0.40, which also moves the bundled SQLite) had nothing to fail. These
+       0.40 in 0.9.0, then 0.41 for a SQLite fix, each moving the bundled
+       SQLite) had nothing to fail. These
        cover the two things an upgrade can break: building the schema, and
        opening a file the previous version wrote. */
     use super::*;
