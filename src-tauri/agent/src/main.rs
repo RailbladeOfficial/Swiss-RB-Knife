@@ -672,9 +672,18 @@ fn initialize_result(params: &Value, capabilities: Option<&Value>) -> RpcResult 
              user which switch would allow it rather than trying another route. Swiss RB Knife \
              must be open for any of this to work."
         ),
-        None => "These tools act on one Kanban board in Swiss RB Knife. Swiss RB Knife is not \
-                 currently running, so calls will fail until the user opens it. Every tool is a \
-                 request the app checks against that board's permissions before performing."
+        // Never "the app is not running". This text is read ONCE, when the
+        // client starts this helper, and the client keeps it for the whole
+        // session, /clear included, so anything it says about the app's state
+        // goes stale the moment the user opens it. Three times in one evening
+        // an agent told the user the app was closed while it was open.
+        None => "These tools act on one Kanban board in Swiss RB Knife. The board could not be \
+                 reached at the moment this connection started, which was checked only once, \
+                 then. That says nothing about now: Swiss RB Knife may well be open. Never tell \
+                 the user it is closed, or that the board is unreachable, without first making \
+                 a tool call (kanban_get_board is a safe one); a call that fails says why. Every \
+                 tool is a request the app checks against that board's permissions before \
+                 performing."
             .to_string(),
     };
 
@@ -1217,6 +1226,20 @@ mod tests {
         // A list that never changes must not promise change notifications.
         let result = initialize_result(&json!({}), None).unwrap();
         assert_eq!(result["capabilities"]["tools"]["listChanged"], json!(false));
+    }
+
+    #[test]
+    fn startup_instructions_never_claim_the_app_is_closed() {
+        // Regression: the text said "Swiss RB Knife is not currently running"
+        // and the client kept it all session, so agents told the user the app
+        // was closed after they had opened it.
+        let result = initialize_result(&json!({}), None).unwrap();
+        let text = result["instructions"].as_str().unwrap().to_lowercase();
+        for stale in ["not running", "not currently running", "calls will fail"] {
+            assert!(!text.contains(stale), "says {stale:?}: {text}");
+        }
+        assert!(text.contains("checked only once"), "{text}");
+        assert!(text.contains("tool call"), "{text}");
     }
 
     fn failure(code: &str) -> AppError {
