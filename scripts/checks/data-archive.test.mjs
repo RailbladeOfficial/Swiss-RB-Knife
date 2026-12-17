@@ -278,10 +278,10 @@ test("Export and Import show they are working until they finish", () => {
     assert.ok(working < body.indexOf("await invoke"), `${fn} starts its spinner after the work`);
     assert.match(body, /finally \{\s*done\(\);/, `${fn} can leave its spinner running`);
   }
-  assert.match(src, /className = "settings-btn-spinner"/, "the working state has no spinner");
+  assert.match(src, /className = "btn-spinner"/, "the working state has no spinner");
   assert.match(
     read("src/core/shell.css"),
-    /\.settings-btn-spinner \{[^}]*animation: settings-btn-spin/,
+    /\.btn-spinner \{[^}]*animation: btn-spin/,
     "the spinner has no style, so nothing is drawn",
   );
 });

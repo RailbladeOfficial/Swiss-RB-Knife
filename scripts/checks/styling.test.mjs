@@ -202,3 +202,23 @@ test("the Countdown Home card flashes three times at the slower rate", () => {
   const secs = Number(rule[1]);
   assert.ok(secs >= 0.75 && secs <= 1, `one flash takes ${secs}s`);
 });
+
+test("a button that shows it is working uses the one shared spinner", () => {
+  /* Export and Import got their own copy of the ring Auto-Backup already drew,
+     same size, same border, same speed, under another name (0.9.0 review).
+     Two copies drift: one gets a fix and the other doesn't. A spinner inside
+     a button is .btn-spinner from shell.css, and no other file defines one. */
+  const html = read("index.html");
+  const inButtons = [...html.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)]
+    .flatMap((m) => [...m[1].matchAll(/class="([^"]*spinner[^"]*)"/g)].map((c) => c[1]));
+  assert.ok(inButtons.length >= 2, "Auto-Backup's buttons no longer show a spinner, so this check sees nothing");
+  for (const cls of inButtons) assert.equal(cls, "btn-spinner", `a button draws its own spinner: ${cls}`);
+  for (const file of filesUnder("src", ".css")) {
+    if (file === "src/core/shell.css") continue;
+    assert.doesNotMatch(read(file), /\.[\w-]*btn-spinner\b/, `${file} defines its own button spinner`);
+  }
+  for (const file of filesUnder("src", ".ts")) {
+    const named = [...read(file).matchAll(/className = "([^"]*spinner[^"]*)"/g)].map((m) => m[1]);
+    for (const cls of named) assert.equal(cls, "btn-spinner", `${file} builds a spinner of its own: ${cls}`);
+  }
+});

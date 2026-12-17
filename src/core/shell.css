@@ -936,14 +936,18 @@ button:hover {
   text-align: left;
 }
 
-/* Ring beside a settings button's label while its work runs (Export and Import
-   on the Data tab). Takes the button's own text color, so it suits any theme. */
-@keyframes settings-btn-spin {
+/* Ring beside a button's label while its work runs: Export and Import on the
+   Data tab, Run Estimate and Run Backup in Auto-Backup. The one spinner for a
+   button, so any button that shows it is working uses this class. Takes the
+   button's own text color, so it suits any theme, and brings its own space
+   before the label, so the button needs no gap. */
+@keyframes btn-spin {
   to { transform: rotate(360deg); }
 }
 
-.settings-btn-spinner {
+.btn-spinner {
   display: inline-block;
+  flex-shrink: 0;
   width: 11px;
   height: 11px;
   margin-right: 6px;
@@ -952,7 +956,7 @@ button:hover {
   border-top-color: transparent;
   border-radius: 50%;
   vertical-align: -1px;
-  animation: settings-btn-spin 0.7s linear infinite;
+  animation: btn-spin 0.7s linear infinite;
 }
 
 /* Hairline between groups of settings rows. Shared for the same reason. */

@@ -257,7 +257,7 @@ function wire(): void {
 function showWorking(button: HTMLButtonElement, busyLabel: string): () => void {
   const restingLabel = button.textContent ?? "";
   const spinner = document.createElement("span");
-  spinner.className = "settings-btn-spinner";
+  spinner.className = "btn-spinner";
   spinner.setAttribute("aria-hidden", "true");
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
