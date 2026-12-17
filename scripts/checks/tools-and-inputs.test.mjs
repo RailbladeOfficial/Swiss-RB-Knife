@@ -1235,7 +1235,7 @@ test("Auto-Backup hands its exclusions to every pass that walks the sources", ()
   assert.equal(robocopyCalls.length, 2, "a robocopy call was added or removed; it needs the exclusions too");
   for (const m of robocopyCalls) {
     const call = rs.slice(m.index, rs.indexOf(".spawn()", m.index));
-    assert.match(call, /\.args\(exclude_dir_args\(source, &dest_path, exclusions\)\)/, "a robocopy pass leaves the exclusions out, or their destination side");
+    assert.match(call, /\.args\(exclude_dir_args\(source, &?dest_path, exclusions\)\)/, "a robocopy pass leaves the exclusions out, or their destination side");
   }
 });
 
