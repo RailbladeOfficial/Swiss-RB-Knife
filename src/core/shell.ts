@@ -189,6 +189,7 @@ import {
   lockPasswordError,
 } from "./lockscreen";
 import { applyUpdateSettings, checkForUpdates, runStartupGates } from "./docs";
+import { bindInfoTooltips } from "./info-tooltip";
 
 /* =============================================================================
    TYPES
@@ -2797,57 +2798,17 @@ window.addEventListener("themechange", refreshCycleDayNightNote);
 cycleNowBtn.addEventListener("click", () => advanceCycleNow());
 
 /* -----------------------------------------------------------------------------
-   Cycle tab's holiday-subsettings (i) buttons, click-to-toggle popover,
-   styled and behaved identically to auto-backup.ts's own info-tooltip
-   feature (see that file's "Info tooltips" section) but reimplemented here
-   rather than imported, matching its own established convention of keeping
-   this pattern local to whichever file owns the buttons.
+   App Settings' (i) buttons: the Cycle tab's holiday subsettings and the
+   .settings-info-btn rows. The same shared bubble every tool uses
+   (core/info-tooltip.ts), styled with this file's own class. This used to be
+   a copy of it kept here, and the copy missed every fix the shared one got:
+   it never flipped above its button, and nothing closed it with its window.
 ----------------------------------------------------------------------------- */
-let themePickerInfoTooltipEl: HTMLDivElement | null = null;
-let themePickerInfoTooltipOpenBtn: HTMLButtonElement | null = null;
-
-function closeThemePickerInfoTooltip(): void {
-  themePickerInfoTooltipEl?.classList.remove("visible");
-  themePickerInfoTooltipOpenBtn = null;
-}
-
-function toggleThemePickerInfoTooltip(btn: HTMLButtonElement, text: string): void {
-  if (themePickerInfoTooltipOpenBtn === btn) {
-    closeThemePickerInfoTooltip();
-    return;
-  }
-  if (!themePickerInfoTooltipEl) {
-    themePickerInfoTooltipEl = document.createElement("div");
-    themePickerInfoTooltipEl.className = "theme-picker-info-tooltip";
-    document.body.appendChild(themePickerInfoTooltipEl);
-  }
-  themePickerInfoTooltipEl.textContent = text;
-  themePickerInfoTooltipEl.classList.add("visible");
-  const rect = btn.getBoundingClientRect();
-  const bubbleWidth = themePickerInfoTooltipEl.offsetWidth;
-  const left = Math.min(
-    Math.max(8, rect.left + rect.width / 2 - bubbleWidth / 2),
-    window.innerWidth - bubbleWidth - 8,
-  );
-  themePickerInfoTooltipEl.style.top = `${rect.bottom + 6}px`;
-  themePickerInfoTooltipEl.style.left = `${left}px`;
-  themePickerInfoTooltipOpenBtn = btn;
-}
-
-// Both classes, one bubble. .settings-info-btn is the same control in a
-// App Settings row; it needs the identical click-to-toggle behavior and
-// there is no reason for a second copy of it.
-document
-  .querySelectorAll<HTMLButtonElement>(
-    ".theme-picker-info-btn[data-tooltip], .settings-info-btn[data-tooltip]",
-  )
-  .forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleThemePickerInfoTooltip(btn, btn.dataset.tooltip ?? "");
-    });
-  });
-document.addEventListener("click", () => closeThemePickerInfoTooltip());
+bindInfoTooltips(
+  document,
+  ".theme-picker-info-btn[data-tooltip], .settings-info-btn[data-tooltip]",
+  "theme-picker-info-tooltip",
+);
 
 /* -----------------------------------------------------------------------------
    Button press cue

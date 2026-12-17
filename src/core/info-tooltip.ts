@@ -54,6 +54,9 @@ export function toggleInfoTooltip(
     bubble = document.createElement("div");
     document.body.appendChild(bubble);
   }
+  // Here as well as in bindInfoTooltips: the Agents tab and the Kanban rows
+  // call this directly, and their bubbles have to go away the same ways.
+  installDismissers();
   bubble.className = className;
   bubble.textContent = text;
   bubble.classList.add("visible");
@@ -103,7 +106,9 @@ export function bindInfoTooltips(
   installDismissers();
 }
 
-/** The two ways a bubble goes away on its own. Installed once for the whole
+/** The ways a bubble goes away on its own. Closing the window it sits over is
+ *  one more, and the Modal does that itself, since only it knows every way a
+ *  window closes (Escape, the X, Cancel, a handoff). Installed once for the whole
  *  app rather than once per caller: both tools used to add their own pair, so
  *  two of each ran on every click. */
 let dismissersInstalled = false;
@@ -116,4 +121,9 @@ function installDismissers(): void {
   // A resize moves the button the bubble was measured against, so it would be
   // left pointing at nothing.
   window.addEventListener("resize", () => closeInfoTooltip());
+  // Escape, which is how every popover is expected to be put away. Not
+  // stopped: a window under the bubble still gets the same press and closes.
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeInfoTooltip();
+  });
 }

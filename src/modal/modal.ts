@@ -47,6 +47,7 @@
 ============================================================================= */
 
 import { isTextEntry } from "../menu/menu";
+import { closeInfoTooltip } from "../core/info-tooltip";
 
 export interface ModalOptions {
   /** Close when the dimmed backdrop (outside the panel) is clicked. Default false. */
@@ -587,6 +588,10 @@ export class Modal {
 
     const i = openStack.indexOf(this);
     if (i !== -1) openStack.splice(i, 1);
+
+    // An (i) bubble belongs to the window it was opened over. It lives on
+    // <body>, not inside the window, so hiding the window does not hide it.
+    closeInfoTooltip();
 
     this.backdrop.classList.remove("open");
     // Deactivate the shared overlay when the last modal closes
