@@ -2023,7 +2023,7 @@ fn preflight_pair(
         ])
         // The same exclusions as the real run, or the plan would count a
         // folder the copy then skips.
-        .args(exclude_dir_args(source, &dest_path, exclusions))
+        .args(exclude_dir_args(source, dest_path, exclusions))
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
