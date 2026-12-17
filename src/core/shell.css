@@ -1270,15 +1270,14 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
 }
 
 /* =============================================================================
-   INFO PANEL  (small "ℹ" disclaimer/explainer modal content)
+   INFO BUTTON, BUBBLE AND WINDOW
    -----------------------------------------------------------------------------
-   Tier 2 promotion: previously duplicated wholesale as .ab-info-* in
-   auto-backup.css and .resize-info-* in image-ccr.css, byte-identical
-   properties under a different prefix. .info-trigger-btn is the shared
-   button look; each tool keeps its own .ab-info-btn/.resize-info-btn class
-   in markup (trimmed to just a padding/font-size delta) alongside this one,
-   since auto-backup.ts also queries .ab-info-btn[data-tooltip] directly for
-   its separate click-to-toggle tooltip feature.
+   Every (i) in the app wears .info-trigger-btn and nothing else, so every one
+   looks the same. It opens one of two shared components: the bubble
+   (.info-bubble, core/info-tooltip.ts) for a sentence or two, or the info
+   window (.info-modal, core/info-modal.ts) for anything with headings. No tool
+   styles its own; there used to be five button classes and three bubble
+   copies, at two widths.
 ============================================================================= */
 
 .info-trigger-btn {
@@ -1286,10 +1285,37 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
   font-weight: bold;
   line-height: 1.4;
   flex-shrink: 0;
+  padding: 1px 8px;
+  font-size: 0.72rem;
 }
 
 .info-trigger-btn:hover {
   border-color: var(--color-btn-text);
+}
+
+/* Floats above everything, the modal stack included, since most open from
+   inside a modal. Positioned in JS under (or above) its button. Stays until
+   dismissed: it is a popover, not a hover tooltip. */
+.info-bubble {
+  position: fixed;
+  z-index: 10000;
+  max-width: 320px;
+  padding: 8px 10px;
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.info-bubble.visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .info-modal {
@@ -2176,47 +2202,13 @@ input[type="checkbox"]:not(.toggle-switch input):checked::before {
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
 }
 
-/* Cycle tab's holiday-subsettings (i) buttons. Same click-to-toggle
-   popover styling as the Auto-Backup Setup modal's "Show Tool Warning Page"
-   info button (see .ab-info-btn/.ab-info-tooltip in auto-backup.css); the
-   JS-side toggle logic is reimplemented here rather than shared, matching
-   that file's own convention of keeping this pattern per-owning-file. */
+/* Cycle tab's holiday-subsettings rows: a label and its (i) side by side. */
 .theme-picker-label-with-info {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-/* .settings-info-btn is the same size delta on the same shared look, for the
-   (i) buttons that sit in a App Settings row. Listed together rather than
-   duplicated because there is genuinely nothing different about them. */
-.theme-picker-info-btn,
-.settings-info-btn {
-  padding: 1px 8px;
-  font-size: 0.72rem;
-}
-
-.theme-picker-info-tooltip {
-  position: fixed;
-  background: var(--color-panel);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-size: 0.78rem;
-  line-height: 1.5;
-  padding: 8px 10px;
-  border-radius: 6px;
-  max-width: 260px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-  z-index: 10000;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-}
-
-.theme-picker-info-tooltip.visible {
-  opacity: 1;
-  pointer-events: auto;
-}
 
 /* Cycle tab: the "Every: [amount] [unit]" row's two controls side by side. */
 .cycle-interval-inputs {

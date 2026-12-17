@@ -18,7 +18,6 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen }         from "@tauri-apps/api/event";
 import { open }           from "@tauri-apps/plugin-dialog";
-import { Modal }          from "../modal/modal";
 import { formatBytes } from "../core/format";
 import { flash, escapeHtml } from "../core/shell";
 import { attachMenu }     from "../menu/menu";
@@ -833,10 +832,6 @@ export async function initImageCCR(): Promise<void> {
   let resizeUnlisteners: Array<() => void> = [];
 
   // ── Resize info modal ──
-  const resizeInfoBackdrop = document.getElementById("resizeInfoBackdrop")!;
-  const resizeInfoModal    = new Modal(resizeInfoBackdrop);
-  document.getElementById("resize-info-btn")!.addEventListener("click", () => resizeInfoModal.open());
-  document.getElementById("resizeInfoClose")!.addEventListener("click", () => resizeInfoModal.close());
 
   function showResizeCanvas(visible: boolean) {
     document.getElementById("resize-canvas-fields")!.style.display  = visible ? "" : "none";

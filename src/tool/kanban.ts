@@ -219,7 +219,7 @@ import {
 import { formatBytes, plural } from "../core/format";
 import { openQuickForm, type QuickField, type QuickValues } from "../core/quick-form";
 import { newId } from "../core/ids";
-import { bindInfoTooltips, toggleInfoTooltip } from "../core/info-tooltip";
+import { infoBubbleButton } from "../core/info-tooltip";
 import { loadToolJson, saveToolJson, writesFrozen } from "../core/tool-store";
 import { formatStoredDate, today } from "../core/timestamp";
 /* Nothing from kanban-agents.ts, from thirty names: the tab took most of
@@ -6070,15 +6070,7 @@ function buildOverrideRow(board: Board, row: OverrideRow): HTMLElement {
   const label = document.createElement("span");
   label.className = "kb-label-with-info";
   label.textContent = row.label;
-  const info = document.createElement("button");
-  info.type = "button";
-  info.className = "info-trigger-btn kb-info-btn";
-  info.textContent = "ℹ";
-  info.title = row.info;
-  info.addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggleInfoTooltip(info, row.info, "kb-info-tooltip");
-  });
+  const info = infoBubbleButton(row.info, { title: row.info });
   label.appendChild(info);
   wrap.appendChild(label);
 
@@ -9946,8 +9938,6 @@ export function initKanban(): void {
       { label: "Copy Columns to a New Board", onClick: () => duplicateBoardAsTemplate(board) },
     ]);
   });
-
-  bindInfoTooltips(document, ".kb-info-btn[data-tooltip]", "kb-info-tooltip");
 
   // Claimed once, for the life of the app. The handler checks whether this
   // tool is on screen before answering, so holding it permanently is safe and

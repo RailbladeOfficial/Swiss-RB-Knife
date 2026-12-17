@@ -189,7 +189,8 @@ import {
   lockPasswordError,
 } from "./lockscreen";
 import { applyUpdateSettings, checkForUpdates, runStartupGates } from "./docs";
-import { bindInfoTooltips } from "./info-tooltip";
+import { installInfoBubbles } from "./info-tooltip";
+import { installInfoModals } from "./info-modal";
 
 /* =============================================================================
    TYPES
@@ -2798,17 +2799,11 @@ window.addEventListener("themechange", refreshCycleDayNightNote);
 cycleNowBtn.addEventListener("click", () => advanceCycleNow());
 
 /* -----------------------------------------------------------------------------
-   App Settings' (i) buttons: the Cycle tab's holiday subsettings and the
-   .settings-info-btn rows. The same shared bubble every tool uses
-   (core/info-tooltip.ts), styled with this file's own class. This used to be
-   a copy of it kept here, and the copy missed every fix the shared one got:
-   it never flipped above its button, and nothing closed it with its window.
+   Every (i) in the app, bubble or window. Installed once here, at startup, so
+   no tool wires its own: see core/info-tooltip.ts and core/info-modal.ts.
 ----------------------------------------------------------------------------- */
-bindInfoTooltips(
-  document,
-  ".theme-picker-info-btn[data-tooltip], .settings-info-btn[data-tooltip]",
-  "theme-picker-info-tooltip",
-);
+installInfoBubbles();
+installInfoModals();
 
 /* -----------------------------------------------------------------------------
    Button press cue

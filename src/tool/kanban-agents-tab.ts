@@ -29,7 +29,7 @@
 
 import { Modal } from "../modal/modal";
 import { devError, flash } from "../core/shell";
-import { toggleInfoTooltip } from "../core/info-tooltip";
+import { infoBubbleButton } from "../core/info-tooltip";
 import { plural } from "../core/format";
 import {
   AGENT_CLIENTS,
@@ -313,15 +313,7 @@ function lockedAccessRow(text: string, help: string): HTMLElement {
   const label = document.createElement("span");
   label.className = "kb-label-with-info";
   label.textContent = text;
-  const info = document.createElement("button");
-  info.type = "button";
-  info.className = "info-trigger-btn kb-info-btn";
-  info.textContent = "ℹ";
-  info.title = help;
-  info.addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggleInfoTooltip(info, help, "kb-info-tooltip");
-  });
+  const info = infoBubbleButton(help, { title: help });
   label.appendChild(info);
   row.appendChild(label);
 
@@ -357,15 +349,7 @@ function permissionRow(
   const label = document.createElement("span");
   label.className = "kb-label-with-info";
   label.textContent = permission.label;
-  const info = document.createElement("button");
-  info.type = "button";
-  info.className = "info-trigger-btn kb-info-btn";
-  info.textContent = "ℹ";
-  info.title = permission.help;
-  info.addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggleInfoTooltip(info, permission.help, "kb-info-tooltip");
-  });
+  const info = infoBubbleButton(permission.help, { title: permission.help });
   label.appendChild(info);
   row.appendChild(label);
 
@@ -671,15 +655,7 @@ function renderAgentLog(entries: AgentLogEntry[]): void {
     // nobody finds. The sentence names the switch that would have allowed it.
     if (!entry.ok && entry.error) {
       const reason = refusalReason(entry.error);
-      const info = document.createElement("button");
-      info.type = "button";
-      info.className = "info-trigger-btn kb-info-btn kb-agent-log-info";
-      info.textContent = "ℹ";
-      info.title = "Why was this refused?";
-      info.addEventListener("click", (e) => {
-        e.stopPropagation();
-        toggleInfoTooltip(info, reason, "kb-info-tooltip");
-      });
+      const info = infoBubbleButton(reason, { title: "Why was this refused?", className: "kb-agent-log-info" });
       row.appendChild(info);
     }
     list.appendChild(row);

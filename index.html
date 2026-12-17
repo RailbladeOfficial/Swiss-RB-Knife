@@ -2101,7 +2101,7 @@
           <div class="panel panel-accent-input">
             <div class="ab-panel-header">
               <span class="ab-panel-title">Excluded Folders
-                <button type="button" class="info-trigger-btn ab-info-btn" id="ab-exclude-info-btn"
+                <button type="button" class="info-trigger-btn" id="ab-exclude-info-btn"
                   data-tooltip="Folders inside a source folder that are not copied. Each one has to be inside one of the source folders. A copy already in a destination from before it was excluded is left where it is.">&#8505;</button>
               </span>
               <button id="ab-clear-exclude-btn" class="ab-clear-btn modal-cancel-btn"
@@ -2189,7 +2189,7 @@
                   <span id="ab-est-dirs">—</span>
                   <!-- Shown by renderEstimateCells() only when Dirs to Copy
                        exceeds Total Source Dirs, see the modal below. -->
-                  <button class="info-trigger-btn ab-info-btn" id="ab-dirs-info-btn" style="display:none;"
+                  <button class="info-trigger-btn" id="ab-dirs-info-btn" type="button" data-info-modal="info-dirs-to-copy" style="display:none;"
                     title="Why is this higher than Total Source Dirs?">ℹ</button>
                 </div>
               </div>
@@ -2224,7 +2224,7 @@
                 <div class="ab-speed-row">
                   <input id="ab-speed-input" type="number" min="1" max="10000" value="30" />
                   <span class="ab-speed-unit">MB/s</span>
-                  <button class="info-trigger-btn ab-info-btn" id="ab-speed-info-btn" title="About Copy Speed">ℹ</button>
+                  <button class="info-trigger-btn" id="ab-speed-info-btn" type="button" data-info-modal="info-copy-speed" title="About Copy Speed">ℹ</button>
                 </div>
               </div>
 
@@ -2663,7 +2663,7 @@
               <div class="tool-panel-header">
                 <div class="resize-options-header-group">
                   <h2 class="tool-panel-title">2 · Resize &amp; Canvas Options</h2>
-                  <button class="info-trigger-btn resize-info-btn" id="resize-info-btn" title="How Resize and Canvas work">ℹ</button>
+                  <button class="info-trigger-btn" id="resize-info-btn" type="button" data-info-modal="info-resize-canvas" title="How Resize and Canvas work">ℹ</button>
                 </div>
                 <span class="panel-lock-hint" id="resize-options-lock">Select a source folder or files first</span>
               </div>
@@ -3183,7 +3183,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span>View Mode (F11):</span>
-                <button type="button" class="info-trigger-btn settings-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="F11 cycles the three in order. Spacious hides the sidebar that Settings lives in, so the ways back are F11 or a right-click on any empty space. Not saved: always starts in Standard.">&#8505;</button>
               </div>
               <div id="viewModeGroup" class="settings-seg-group">
@@ -3427,7 +3427,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Export Data
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="Writes the whole data folder to a .zip you name. An encrypted budget stays encrypted inside it: the files are copied as they are, not read.">&#8505;</button>
                 </span>
               </div>
@@ -3437,7 +3437,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Import Data
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="Replaces the whole data folder with the contents of a .zip this app exported. The app restarts to apply it, and the folder it replaced is kept beside the new one so the swap can be undone by hand.">&#8505;</button>
                 </span>
               </div>
@@ -3492,7 +3492,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span>App Overall:</span>
-              <button type="button" class="info-trigger-btn settings-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="The sidebar, Home, and every tool page. Anything not covered by the rows below.">&#8505;</button>
             </div>
             <div class="toggle-with-label">
@@ -3506,7 +3506,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span>Modals:</span>
-              <button type="button" class="info-trigger-btn settings-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Every modal and settings window, including this one.">&#8505;</button>
             </div>
             <div class="toggle-with-label">
@@ -3520,7 +3520,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span>Menus:</span>
-              <button type="button" class="info-trigger-btn settings-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Right-click menus, drop-down menus, and the Find a tag list.">&#8505;</button>
             </div>
             <div class="toggle-with-label">
@@ -3534,7 +3534,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span>Text Boxes:</span>
-              <button type="button" class="info-trigger-btn settings-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Multi-line text fields, such as a card description or a note.">&#8505;</button>
             </div>
             <div class="toggle-with-label">
@@ -3548,7 +3548,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span>Whiteboard:</span>
-              <button type="button" class="info-trigger-btn settings-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="The Whiteboard canvas.">&#8505;</button>
             </div>
             <div class="toggle-with-label">
@@ -3562,7 +3562,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span>Kanban Board/Columns:</span>
-              <button type="button" class="info-trigger-btn settings-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="The cards inside each Kanban column, and the board scrolling sideways.">&#8505;</button>
             </div>
             <div class="toggle-with-label">
@@ -3617,7 +3617,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span>Categories:</span>
-              <button type="button" class="info-trigger-btn settings-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Groups the sidebar and Home under category headings. Needs the sidebar expanded to show them. Order, pins and hidden tools are unaffected.">&#8505;</button>
             </div>
             <div class="toggle-with-label">
@@ -3705,7 +3705,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span>Keep Toggle View While the Sidebar Is Hidden:</span>
-              <button type="button" class="info-trigger-btn settings-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="In Spacious and Fullscreen view the sidebar and title bar are hidden, and the right-click menu is the only way back by mouse. This keeps Toggle View in the menu then, even if it is hidden below. Grayed out while Toggle View is shown.">&#8505;</button>
             </div>
             <div class="toggle-with-label">
@@ -3851,7 +3851,7 @@
               <div class="settings-row">
                 <span class="theme-picker-label-with-info">
                   Day Theme:
-                  <button type="button" class="info-trigger-btn theme-picker-info-btn" data-tooltip="The theme shown between the two times below.">&#8505;</button>
+                  <button type="button" class="info-trigger-btn" data-tooltip="The theme shown between the two times below.">&#8505;</button>
                 </span>
                 <select id="cycleDayThemeSelect" class="settings-select"></select>
               </div>
@@ -3862,7 +3862,7 @@
               <div class="settings-row">
                 <span class="theme-picker-label-with-info">
                   Day Runs:
-                  <button type="button" class="info-trigger-btn theme-picker-info-btn" data-tooltip="The hours the Day Theme covers; Night covers the rest. May run past midnight. Both the same keeps Day on all day.">&#8505;</button>
+                  <button type="button" class="info-trigger-btn" data-tooltip="The hours the Day Theme covers; Night covers the rest. May run past midnight. Both the same keeps Day on all day.">&#8505;</button>
                 </span>
                 <div class="cycle-interval-inputs">
                   <input type="time" id="cycleDayStart" />
@@ -3885,7 +3885,7 @@
             <div class="settings-row">
               <span class="theme-picker-label-with-info">
                 Holiday Overrides:
-                <button type="button" class="info-trigger-btn theme-picker-info-btn" data-tooltip="On a Holiday theme's date, forces that theme until the date passes. App-wide, and the same setting as on Preferences.">ℹ</button>
+                <button type="button" class="info-trigger-btn" data-tooltip="On a Holiday theme's date, forces that theme until the date passes. App-wide, and the same setting as on Preferences.">ℹ</button>
               </span>
               <div class="toggle-with-label">
                 <span id="cycleHolidayOverrideLabel">Off</span>
@@ -3898,7 +3898,7 @@
             <div id="cycleSeasonOnlyRow" class="settings-row">
               <span class="theme-picker-label-with-info">
                 Restrict to Holiday Season:
-                <button type="button" class="info-trigger-btn theme-picker-info-btn" data-tooltip="Keeps Holiday themes out of the rotation except on their own dates, or their full season if that is on below.">ℹ</button>
+                <button type="button" class="info-trigger-btn" data-tooltip="Keeps Holiday themes out of the rotation except on their own dates, or their full season if that is on below.">ℹ</button>
               </span>
               <div class="toggle-with-label">
                 <span id="cycleHolidaySeasonOnlyLabel">Off</span>
@@ -3911,7 +3911,7 @@
             <div id="cycleHolidayFullSeasonRow" class="settings-row" style="display:none;">
               <span class="theme-picker-label-with-info">
                 Full Holiday Season:
-                <button type="button" class="info-trigger-btn theme-picker-info-btn" data-tooltip="Widens each Holiday theme's range to its whole season (all of October for Halloween) instead of one date. Affects both settings above.">ℹ</button>
+                <button type="button" class="info-trigger-btn" data-tooltip="Widens each Holiday theme's range to its whole season (all of October for Halloween) instead of one date. Affects both settings above.">ℹ</button>
               </span>
               <div class="toggle-with-label">
                 <span id="cycleHolidayFullSeasonLabel">Off</span>
@@ -3945,7 +3945,7 @@
           <div class="settings-row">
             <span class="theme-picker-label-with-info">
               Holiday Overrides:
-              <button type="button" class="info-trigger-btn theme-picker-info-btn" data-tooltip="On a Holiday theme's date, forces that theme until the date passes, whatever you have selected. Same setting as on the Cycle tab.">ℹ</button>
+              <button type="button" class="info-trigger-btn" data-tooltip="On a Holiday theme's date, forces that theme until the date passes, whatever you have selected. Same setting as on the Cycle tab.">ℹ</button>
             </span>
             <div class="toggle-with-label">
               <span id="prefHolidayOverrideLabel">Off</span>
@@ -3958,7 +3958,7 @@
           <div id="prefHolidayFullSeasonRow" class="settings-row" style="display:none;">
             <span class="theme-picker-label-with-info">
               Full Holiday Season:
-              <button type="button" class="info-trigger-btn theme-picker-info-btn" data-tooltip="Widens each Holiday theme's range to its whole season instead of one date. Same setting as on the Cycle tab.">ℹ</button>
+              <button type="button" class="info-trigger-btn" data-tooltip="Widens each Holiday theme's range to its whole season instead of one date. Same setting as on the Cycle tab.">ℹ</button>
             </span>
             <div class="toggle-with-label">
               <span id="prefHolidayFullSeasonLabel">Off</span>
@@ -4834,7 +4834,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Fill In the Usual Project or Activity:
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Leave Activity with one you have logged before and Project fills in with the one you usually do it for, or the other way round. Only an empty field is filled.">&#8505;</button>
               </span>
               <div class="toggle-with-label">
@@ -4916,7 +4916,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Snapshots
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="Every save captures the file it overwrites, by hour. Restoring is itself captured, so an unwanted restore is undone by restoring the newest entry. Entries and the activity and project lists are captured together.">&#8505;</button>
                 </span>
                 <span id="ttBackupSummary" class="settings-status-badge"></span>
@@ -5415,7 +5415,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Snapshots
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="Every save captures the file it overwrites, by hour. Restoring is itself captured, so an unwanted restore is undone by restoring the newest entry. Presets, history and settings are all in one file and travel together.">&#8505;</button>
                 </span>
                 <span id="cdBackupSummary" class="settings-status-badge"></span>
@@ -5600,7 +5600,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span class="kb-label-with-info">Snapshots
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Every save captures the file it overwrites, by hour. Restoring is itself captured, so an unwanted restore is undone by restoring the newest entry. Presets and settings share one file and travel together.">&#8505;</button>
               </span>
               <span id="ttsBackupSummary" class="settings-status-badge"></span>
@@ -6002,7 +6002,7 @@
             </div>
             <div class="settings-row">
               <span class="kb-label-with-info">Fill In the Usual Category or Source
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Leave Source with a store you have used before and Category fills in with the one you usually file it under, or the other way round. Only an empty field is filled.">&#8505;</button>
               </span>
               <div class="toggle-with-label">
@@ -6119,7 +6119,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Snapshots
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="Every save captures the files it overwrites, by hour. Restoring is itself captured, so an unwanted restore is undone by restoring the newest entry. A snapshot taken while encryption was on restores as encrypted, and opens with the password that was set at the time.">&#8505;</button>
                 </span>
                 <span id="budgetBackupSummary" class="settings-status-badge"></span>
@@ -6900,7 +6900,7 @@
         <div class="settings-row">
           <span class="ab-setup-label-with-info">
             Show Tool Warning Page:
-            <button type="button" class="info-trigger-btn ab-info-btn" data-tooltip="Shows the warning page every time you enter the tool. Off is the same as ticking &quot;Never show this again&quot;; on clears it.">ℹ</button>
+            <button type="button" class="info-trigger-btn" data-tooltip="Shows the warning page every time you enter the tool. Off is the same as ticking &quot;Never show this again&quot;; on clears it.">ℹ</button>
           </span>
           <div class="toggle-with-label">
             <span id="ab-setup-warning-label">On</span>
@@ -6928,7 +6928,7 @@
           <div class="settings-row">
             <span class="ab-setup-label-with-info">
               Schedule:
-              <button type="button" class="info-trigger-btn ab-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Every N days counts from your last completed backup. Days of the month fires on the dates you pick.">ℹ</button>
             </span>
             <select id="ab-setup-reminder-schedule" class="settings-select">
@@ -6951,7 +6951,7 @@
           <div class="settings-row">
             <span class="ab-setup-label-with-info">
               Mode:
-              <button type="button" class="info-trigger-btn ab-info-btn" data-tooltip="Gentle shows a toast. Aggressive shows a modal on startup with a shortcut to the tool.">ℹ</button>
+              <button type="button" class="info-trigger-btn" data-tooltip="Gentle shows a toast. Aggressive shows a modal on startup with a shortcut to the tool.">ℹ</button>
             </span>
             <div class="toggle-with-label">
               <span id="ab-setup-reminder-mode-label">Gentle</span>
@@ -6969,7 +6969,7 @@
         <div class="settings-row">
           <span class="ab-setup-label-with-info">
             Show a Note Before Each Backup:
-            <button type="button" class="info-trigger-btn ab-info-btn"
+            <button type="button" class="info-trigger-btn"
               data-tooltip="Shows what you write here after Run Backup is pressed, before the confirm. As a checklist, each line is an item, and Continue unlocks once every item is ticked.">ℹ</button>
           </span>
           <div class="toggle-with-label">
@@ -7002,7 +7002,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span class="kb-label-with-info">Snapshots
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Every save captures the file it overwrites, by hour. Restoring is itself captured, so an unwanted restore is undone by restoring the newest entry. The folder lists and the presets are captured together, and restore together.">&#8505;</button>
               </span>
               <span id="abBackupSummary" class="settings-status-badge"></span>
@@ -7107,18 +7107,26 @@
   <!-- ================================================================
              AUTO-BACKUP: DIRS TO COPY INFO MODAL
         ================================================================ -->
-  <div id="abDirsInfoBackdrop" class="modal-backdrop" style="display:none;">
-    <div id="abDirsInfoModal" class="modal info-modal">
+  <!-- ================================================================
+       INFO WINDOW (shared): the frame every window (i) opens in.
+       Filled from a <template> by core/info-modal.ts.
+  ================================================================ -->
+  <div id="infoModalBackdrop" class="modal-backdrop" style="display:none;">
+    <div class="modal info-modal">
       <div class="modal-header">
-        <span>Dirs to Copy</span>
-        <button id="abDirsInfoClose" class="modal-close-btn modal-header-right">
+        <span id="infoModalTitle"></span>
+        <button type="button" class="modal-close-btn modal-header-right" title="Close" data-modal-close>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
         </button>
       </div>
-      <div class="modal-body info-body">
+      <div id="infoModalBody" class="modal-body info-body"></div>
+    </div>
+  </div>
+
+  <template id="info-dirs-to-copy" data-title="Dirs to Copy">
         <div class="info-section">
           <p class="info-heading">Why is this higher than Total Source Dirs?</p>
           <p>Because the backup also creates <strong>each source folder itself</strong> at the destination: <strong>C:\Photos</strong> into <strong>D:\Backup</strong> produces <strong>D:\Backup\Photos</strong>. One extra root per source, per destination.</p>
@@ -7129,25 +7137,12 @@
           <p>Because they answer different questions. <strong>Total Source Dirs</strong> is what exists <em>inside</em> your sources; <strong>Dirs to Copy</strong> is the work the next run would do.</p>
           <p>It only appears when the two disagree. On incremental runs, where the roots already exist, it stays hidden.</p>
         </div>
-      </div>
-    </div>
-  </div>
+  </template>
 
   <!-- ================================================================
              AUTO-BACKUP: COPY SPEED INFO MODAL
         ================================================================ -->
-  <div id="abSpeedInfoBackdrop" class="modal-backdrop" style="display:none;">
-    <div id="abSpeedInfoModal" class="modal info-modal">
-      <div class="modal-header">
-        <span>Copy Speed</span>
-        <button id="abSpeedInfoClose" class="modal-close-btn modal-header-right">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
-      <div class="modal-body info-body">
+  <template id="info-copy-speed" data-title="Copy Speed">
         <div class="info-section">
           <p class="info-heading">What it does</p>
           <p>An <strong>estimating aid, nothing more</strong>. It seeds <strong>Estimated Time</strong> in the Summary panel, and gives a running backup's progress bar and ETA a starting speed before real throughput can be measured.</p>
@@ -7163,9 +7158,7 @@
           <p>After each backup copying at least 100 MB, that run's measured speed is blended in (70% old, 30% new). Smaller runs are too brief to measure and are ignored.</p>
           <p>Typing your own value makes it the new baseline.</p>
         </div>
-      </div>
-    </div>
-  </div>
+  </template>
 
   <!-- ================================================================
              DUMMY FILE GENERATOR: EXTENSION PICKER MODAL
@@ -7285,18 +7278,7 @@
   <!-- =====================================================================
        RESIZE INFO MODAL
   ====================================================================== -->
-  <div id="resizeInfoBackdrop" class="modal-backdrop" style="display:none;">
-    <div id="resizeInfoModal" class="modal info-modal">
-      <div class="modal-header">
-        <span>Resize &amp; Canvas</span>
-        <button id="resizeInfoClose" class="modal-close-btn modal-header-right">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
-      <div class="modal-body info-body">
+  <template id="info-resize-canvas" data-title="Resize &amp; Canvas">
         <div class="info-section">
           <p class="info-heading">Resize</p>
           <p>Scales each image to fit the width and height you set, keeping its aspect ratio. Exact output dimensions depend on each image's proportions.</p>
@@ -7309,9 +7291,7 @@
           <p>Use it when every output must share identical dimensions, such as 1920×1080 carousel slides.</p>
           <p><strong>Keep the canvas at least as large</strong> as your biggest source image, or your resize target if set. Smaller crops the image.</p>
         </div>
-      </div>
-    </div>
-  </div>
+  </template>
 
   <!-- =====================================================================
        THEME EDITOR MODAL
@@ -7948,7 +7928,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Snapshots
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="A copy is taken once an hour, at the first change of that hour. Restoring is itself captured, so an unwanted restore is undone by restoring the newest entry. Preferences are a separate file and are not rewound by a restore.">&#8505;</button>
                 </span>
                 <span id="gsBackupSummary" class="settings-status-badge"></span>
@@ -8552,7 +8532,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Board Order
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="The order your boards appear in on the Kanban home screen. Drag to rearrange. Also reachable by right-clicking the gallery background.">&#8505;</button>
                 </span>
                 <span id="kbBoardOrderSummary" class="settings-status-badge"></span>
@@ -8569,7 +8549,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Default Columns
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="The columns a new board starts with, in order. Exactly one can mean done: throughput counts from it, and it stamps cards complete.">&#8505;</button>
                 </span>
                 <span id="kbDefaultColumnsSummary" class="settings-status-badge"></span>
@@ -8607,7 +8587,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Due Date
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="The due date block and the due chip on the card face. Separate from stage dates. Off also leaves the overdue warning nothing to report.">&#8505;</button>
               </span>
               <div class="toggle-with-label">
@@ -8621,7 +8601,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Stage Dates
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Work Started / Testing Started / Completed, the button that stamps them, and the durations computed from them. Due dates are separate and stay available.">&#8505;</button>
               </span>
               <div class="toggle-with-label">
@@ -8635,7 +8615,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Warn on Overdue Cards
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Pulses the Kanban sidebar icon and counts overdue cards in the tool header. Cards on locked boards are not counted.">&#8505;</button>
               </span>
               <div class="toggle-with-label">
@@ -8649,7 +8629,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Warn on the Next Cards Due
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Counts the cards on the soonest upcoming due date in the tool header. Switched separately from the overdue warning. Never pulses the sidebar icon.">&#8505;</button>
               </span>
               <div class="toggle-with-label">
@@ -8677,7 +8657,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Open Cards in Edit Mode
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Off, a card opens as something to read and the pencil in its header switches to the fields, with save and discard beside it. On, cards open with their fields live and stay that way: each field saves as you leave it, closing the card is a fine way to finish, and there are no edit, save or discard buttons at all. Subtasks and comments work either way. Boards can override this.">&#8505;</button>
               </span>
               <div class="toggle-with-label">
@@ -8691,7 +8671,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Stamp Stage Dates When Cards Move In
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="A card moved into a column that stamps a stage date gets that date and the current time, if it does not have one yet. Columns that mean done stamp Completed, and any other column can stamp Work Started or Testing Started from its own settings. Editable afterwards, and moving a card back out never clears a date.">&#8505;</button>
               </span>
               <div class="toggle-with-label">
@@ -8752,7 +8732,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Show a Delete Button on Cards
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Puts a bin on every card face, for deleting without opening the card. Still confirms, unless you have turned delete confirmations off.">&#8505;</button>
               </span>
               <div class="toggle-with-label">
@@ -8777,7 +8757,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Card Color From
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Where cards take their color from, unless the card overrides it. Top tag takes the first color found walking tag categories in board order; priority uses the levels below.">&#8505;</button>
               </span>
               <select id="kbCardColorModeDefaultSelect" class="settings-select">
@@ -8790,7 +8770,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Card Layout
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="The order the blocks appear in on an open card's Basic tab. Boards can override this in Board Setup &gt; Overrides.">&#8505;</button>
                 </span>
                 <span id="kbCardLayoutSummary" class="settings-status-badge"></span>
@@ -8801,7 +8781,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Column Sort
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="How every column orders its cards, unless a board or a column says otherwise. Nothing here means each column keeps the order you dragged it into.">&#8505;</button>
                 </span>
                 <span id="kbColumnSortSummaryDefault" class="settings-status-badge"></span>
@@ -8825,7 +8805,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Priority
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="The levels themselves: add them, remove them, drag them into rank order, and set each one's name and color. Shared by every board. None has no color.">&#8505;</button>
                 </span>
                 <span id="kbPrioritySummary" class="settings-status-badge"></span>
@@ -8836,7 +8816,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Effort
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="How heavy a card is, separately from how urgent. Add, remove and reorder the levels, and name them whatever your team already says.">&#8505;</button>
                 </span>
                 <span id="kbEffortSummary" class="settings-status-badge"></span>
@@ -8855,7 +8835,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Snapshots
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="Every save captures the file it overwrites, by hour and per board. Restoring an older entry brings back its attached files with it. A restore is itself captured, so an unwanted one is undone by restoring the newest entry.">&#8505;</button>
                 </span>
                 <span id="kbBackupSummary" class="settings-status-badge"></span>
@@ -8869,7 +8849,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">AI Agent Access
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="One switch over every board at once. Turning it off refuses every agent request immediately and leaves each board's own settings alone, so turning it back on restores exactly what was allowed before.">&#8505;</button>
                 </span>
                 <span id="kbAgentGlobalSummary" class="settings-status-badge"></span>
@@ -9022,7 +9002,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">Card Numbering
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="Winds the next card number back to just past the highest one still on this board, archived cards included. It never renumbers a card that exists, so nothing you have written down stops matching. On an empty board it goes back to 1.">&#8505;</button>
                 </span>
                 <span id="kbBoardNumberSummary" class="settings-status-badge"></span>
@@ -9043,7 +9023,7 @@
         <div id="kbBoardTabTags" class="modal-tab-pane" style="display:none;">
           <div class="settings-row">
             <span class="kb-label-with-info">This Board's Tags
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Gives this board its own copies of the default tags, free to rename and recolor. Editing a default afterwards never reaches a board that copied it.">&#8505;</button>
             </span>
             <button id="kbBoardCopyDefaultTagsBtn" class="settings-action-btn">Copy in Defaults</button>
@@ -9066,7 +9046,7 @@
         <div id="kbBoardTabPreferences" class="modal-tab-pane" style="display:none;">
           <div class="settings-row">
             <span class="kb-label-with-info">Overrides
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Default follows Setup &gt; Defaults and keeps following it. On or Off pins the row for this board only. Only what you change is stored.">&#8505;</button>
             </span>
             <button id="kbBoardResetPrefsBtn" class="settings-action-btn">Reset All to Default</button>
@@ -9099,7 +9079,7 @@
           <div class="settings-row">
             <div class="settings-label-col">
               <span class="kb-label-with-info">Agent Access for This Board
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Off means every request for this board is refused, whatever the switches below say. Turning it off does not delete them.">&#8505;</button>
               </span>
               <span id="kbAgentStatusBadge" class="settings-status-badge"></span>
@@ -9121,7 +9101,7 @@
             <div class="settings-row">
               <div class="settings-label-col">
                 <span class="kb-label-with-info">What It May Do
-                  <button type="button" class="info-trigger-btn kb-info-btn"
+                  <button type="button" class="info-trigger-btn"
                     data-tooltip="Reading the board is always allowed once access is on. Everything that changes something starts off. Customize opens the full list, grouped.">&#8505;</button>
                 </span>
                 <span id="kbAgentPermSummary" class="settings-status-badge"></span>
@@ -9133,7 +9113,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Connections
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Each connection is one key for one agent. Set the agent up with it once. Revoking it here stops that agent immediately.">&#8505;</button>
               </span>
               <button id="kbAgentNewConnectionBtn" class="settings-action-btn">+ New Connection</button>
@@ -9147,14 +9127,14 @@
                  something stands, and this is an instruction. -->
             <div class="settings-row">
               <span class="kb-label-with-info">Agent
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="The AI tool you want to connect to this board. They all speak the same protocol, but each keeps its settings in its own place.">&#8505;</button>
               </span>
               <select id="kbAgentClientSelect" class="settings-select"></select>
             </div>
             <div class="settings-row">
               <span class="kb-label-with-info">Copy As
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Command sets the agent up for you when you paste it into Command Prompt or PowerShell. Config File is the block to add to the agent's settings file yourself, and is the only way for agents without a command.">&#8505;</button>
               </span>
               <select id="kbAgentCopyModeSelect" class="settings-select"></select>
@@ -9178,7 +9158,7 @@
 
             <div class="settings-row">
               <span class="kb-label-with-info">Recent Activity
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Every request an agent has made, allowed or refused, newest first. Kept for the last 500 across all boards.">&#8505;</button>
               </span>
               <div class="kb-agent-activity-actions">
@@ -9366,7 +9346,7 @@
         <div id="kbSortRules" class="kb-sort-rules"></div>
         <div class="settings-row">
           <span class="kb-label-with-info">Add a level
-            <button type="button" class="info-trigger-btn kb-info-btn"
+            <button type="button" class="info-trigger-btn"
               data-tooltip="A level only decides the order when every level above it has tied.">&#8505;</button>
           </span>
           <select id="kbSortAdd" class="settings-select"></select>
@@ -9501,7 +9481,7 @@
 
           <div class="settings-row">
             <span class="kb-label-with-info">Limit Work in Progress
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="The column still accepts cards past the limit, it just flags it.">&#8505;</button>
             </span>
             <div class="toggle-with-label">
@@ -9521,7 +9501,7 @@
 
           <div class="settings-row">
             <span class="kb-label-with-info">This Column Means Done
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Board stats count throughput from this column, and cards moved here are stamped Completed.">&#8505;</button>
             </span>
             <div class="toggle-with-label">
@@ -9538,7 +9518,7 @@
                select shows it locked while that is on. -->
           <div class="settings-row">
             <span class="kb-label-with-info">Stamps a Stage Date
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="A card moved into this column gets this stage date, with the current time, if it does not have one yet. A column that means done always stamps Completed. Stamp Stage Dates When Cards Move In has to be on, which it is by default.">&#8505;</button>
             </span>
             <select id="kbColumnStageSelect" class="settings-select">
@@ -9556,7 +9536,7 @@
           <div class="settings-row" id="kbColumnSortRow">
             <div class="settings-label-col">
               <span class="kb-label-with-info">Sort Cards
-                <button type="button" class="info-trigger-btn kb-info-btn"
+                <button type="button" class="info-trigger-btn"
                   data-tooltip="Overrides the board's default for this column only. A card dragged into a sorted column turns the sort back off.">&#8505;</button>
               </span>
               <span id="kbColumnSortSummary" class="settings-status-badge"></span>
@@ -9895,7 +9875,7 @@
 
           <div class="settings-row">
             <span class="kb-label-with-info">Color Source
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Follow the board tracks the board setting. Top tag takes the first color found walking tag categories in board order. Priority uses that level's color. With none available, the card keeps the theme color.">&#8505;</button>
             </span>
             <select id="kbCardColorModeSelect" class="settings-select">
@@ -9921,7 +9901,7 @@
 
           <div class="settings-row">
             <span class="kb-label-with-info">Text Color
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Contrast picks black or white by what reads better on the card color. Force one when a run of cards should match each other instead.">&#8505;</button>
             </span>
             <select id="kbCardTextColorSelect" class="settings-select">
@@ -10168,7 +10148,7 @@
           </div>
           <div class="settings-row">
             <span class="kb-label-with-info">Give This Category a Color
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Tags in this category fall back to this color when they set none. Left off, an uncolored tag stays a plain outlined chip.">&#8505;</button>
             </span>
             <div class="toggle-with-label">
@@ -10185,7 +10165,7 @@
           </div>
           <div class="settings-row">
             <span class="kb-label-with-info">Tags per Card
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="The most tags from this category one card can wear. Empty is no limit. At 1, picking another tag from this category swaps it in. Cards already over a new limit keep their tags.">&#8505;</button>
             </span>
             <input type="number" id="kbTagCatLimitInput" class="kb-tag-limit-input" min="1" max="20" step="1"
@@ -10235,7 +10215,7 @@
           </div>
           <div class="settings-row">
             <span class="kb-label-with-info">Color
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Inherit keeps taking the category color, so recoloring the category moves this tag. Setting one here pins it.">&#8505;</button>
             </span>
             <select id="kbTagColorModeSelect" class="settings-select">
@@ -10331,7 +10311,7 @@
           <p id="kbBulkAddWhere" class="subhint kb-tab-lead"></p>
           <div class="setup-field">
             <label for="kbBulkAddInput">Card Titles
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="One card per line, in the order they are listed. Blank lines are skipped, and a leading bullet or number (-, *, 1.) is left off the title.">&#8505;</button>
             </label>
             <textarea id="kbBulkAddInput" class="kb-bulk-add-input" rows="10" spellcheck="true"
@@ -10339,7 +10319,7 @@
           </div>
           <div class="settings-row">
             <span class="kb-label-with-info">Add Them At
-              <button type="button" class="info-trigger-btn kb-info-btn"
+              <button type="button" class="info-trigger-btn"
                 data-tooltip="Only when the column isn't sorted. A sorted column places them by its sort.">&#8505;</button>
             </span>
             <select id="kbBulkAddPosition" class="settings-select">

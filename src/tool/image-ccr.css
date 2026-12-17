@@ -975,12 +975,6 @@
   gap: 10px;
 }
 
-/* Info button, size delta only; shared look (.info-trigger-btn) and hover
-   are in shell.css. */
-.resize-info-btn {
-  padding: 3px 10px;
-  font-size: 0.75rem;
-}
 
 /* =============================================================================
    GATED PANELS  (shown but grayed-out until their prerequisite is met)

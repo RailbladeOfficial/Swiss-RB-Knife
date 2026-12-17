@@ -1684,33 +1684,6 @@ body[data-active-tool="productivity/kanban"] #productivity-tool-kanban {
   flex-wrap: wrap;
 }
 
-.kb-info-btn {
-  padding: 1px 8px;
-  font-size: 0.72rem;
-}
-
-.kb-info-tooltip {
-  position: fixed;
-  /* Above the modal stack: these open from inside a modal. */
-  z-index: 10000;
-  max-width: 320px;
-  padding: 8px 10px;
-  background: var(--color-panel);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  color: var(--color-text);
-  font-size: 0.78rem;
-  line-height: 1.5;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-}
-
-.kb-info-tooltip.visible {
-  opacity: 1;
-  pointer-events: auto;
-}
 
 /* =============================================================================
    ENCRYPTION: THE TOOL-LOCK GATE

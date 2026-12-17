@@ -249,15 +249,6 @@
   gap: 6px;
 }
 
-/* Small ℹ button, size delta only; shared look (.info-trigger-btn) and hover
-   are in shell.css. Also serves as the query hook for the Setup modal's
-   click-to-toggle tooltip buttons (auto-backup.ts queries
-   .ab-info-btn[data-tooltip] directly), kept as its own class for that
-   reason even though its own CSS is now just two properties. */
-.ab-info-btn {
-  padding: 1px 8px;
-  font-size: 0.72rem;
-}
 
 .ab-setup-modal {
   width: min(480px, 92vw);
@@ -315,30 +306,6 @@
   -moz-appearance: textfield;
 }
 
-/* Click-to-toggle info popover for Setup modal (i) buttons, floats above
-   everything (including the modal), positioned in JS under whichever icon
-   was clicked. Not a tooltip-on-hover: stays open until dismissed. */
-.ab-info-tooltip {
-  position: fixed;
-  background: var(--color-panel);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-size: 0.78rem;
-  line-height: 1.5;
-  padding: 8px 10px;
-  border-radius: 6px;
-  max-width: 260px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-  z-index: 10000;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-}
-
-.ab-info-tooltip.visible {
-  opacity: 1;
-  pointer-events: auto;
-}
 
 .ab-summary-cell {
   display: flex;

@@ -325,7 +325,10 @@ test("a helper that exists twice has been promoted, not kept in step by hand", (
     ["escapeHtmlText", "src/core/rich-text.ts"],
     ["toggleInfoTooltip", "src/core/info-tooltip.ts"],
     ["closeInfoTooltip", "src/core/info-tooltip.ts"],
-    ["bindInfoTooltips", "src/core/info-tooltip.ts"],
+    ["installInfoBubbles", "src/core/info-tooltip.ts"],
+    ["infoBubbleButton", "src/core/info-tooltip.ts"],
+    ["openInfoModal", "src/core/info-modal.ts"],
+    ["installInfoModals", "src/core/info-modal.ts"],
     ["isTextEntry", "src/menu/menu.ts"],
   ];
 

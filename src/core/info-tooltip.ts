@@ -1,28 +1,34 @@
 /* =============================================================================
-   INFO TOOLTIPS: the bubble behind an (i) button
+   INFO BUBBLE: the short explanation behind an (i) button
    -----------------------------------------------------------------------------
-   A click-to-toggle popover, not a modal: a floating explanation anchored under
-   whichever icon was clicked. One bubble element for the whole app, moved and
-   refilled per click, because only one of these is ever open at a time.
+   One of the two shapes an (i) can take, and the one for a sentence or two. The
+   other, for an explanation with headings, is the info window in
+   core/info-modal.ts.
 
-   Auto-Backup and Kanban had one of these each, and they had already drifted:
-   Kanban's flips the bubble ABOVE the button when there is no room below, and
-   Auto-Backup's did not, so an (i) near the bottom of a tall modal opened a
-   bubble half off the screen. That is the bug this kind of duplication produces
-   -- not two implementations disagreeing on purpose, but one of them quietly
-   being older than the other. The shared one keeps the flip.
+   ONE COMPONENT, OWNED HERE, used the same way everywhere:
+   - In markup: `<button type="button" class="info-trigger-btn" data-tooltip="...">&#8505;</button>`
+   - In code: `infoBubbleButton("...")`, which makes that same button.
+   Nothing else is needed. Every such button in the app, whenever it was made,
+   is handled by the one listener installed below, and every bubble has the one
+   look in shell.css (`.info-bubble`).
 
-   The class name is passed in rather than fixed, because each tool styles its
-   own bubble (`.ab-info-tooltip`, `.kb-info-tooltip`) to match the panel it
-   opens over. The behavior is the shared part; the look is not.
+   Why it is owned so tightly: it used to be wired per tool, and the copies
+   drifted. Kanban's flipped above its button near the bottom of the window and
+   Auto-Backup's did not; App Settings kept a whole copy of its own that nothing
+   closed with its window; each tool styled its own bubble, at two different
+   widths. A tool now cannot do any of that, because a tool does nothing here.
 
-   Imports nothing, so any tool can pull it in without load-order worries.
+   Imports nothing, so the Modal (which closes the bubble with its window) and
+   any tool can pull it in without load-order worries.
 ============================================================================= */
+
+/** The class every (i) button wears, bubble or window. */
+export const INFO_BUTTON_CLASS = "info-trigger-btn";
 
 /** The single bubble, made on first use and reused forever after. */
 let bubble: HTMLDivElement | null = null;
 /** Which button opened it, so clicking that same button closes it again. */
-let openedBy: HTMLButtonElement | null = null;
+let openedBy: HTMLElement | null = null;
 
 /** How far the bubble stays from the window's edges, and from its button. */
 const EDGE_GAP = 8;
@@ -34,30 +40,17 @@ export function closeInfoTooltip(): void {
   openedBy = null;
 }
 
-/**
- * Shows `text` under `btn`, or hides it if that button's bubble is already up.
- *
- * `className` styles the bubble for the panel it opens over. Re-applied on
- * every call rather than once at creation, because the same bubble is shared by
- * every tool and the last one to use it left its own class on.
- */
-export function toggleInfoTooltip(
-  btn: HTMLButtonElement,
-  text: string,
-  className: string,
-): void {
+/** Shows `text` under `btn`, or hides it if that button's bubble is already up. */
+export function toggleInfoTooltip(btn: HTMLElement, text: string): void {
   if (openedBy === btn) {
     closeInfoTooltip();
     return;
   }
   if (!bubble) {
     bubble = document.createElement("div");
+    bubble.className = "info-bubble";
     document.body.appendChild(bubble);
   }
-  // Here as well as in bindInfoTooltips: the Agents tab and the Kanban rows
-  // call this directly, and their bubbles have to go away the same ways.
-  installDismissers();
-  bubble.className = className;
   bubble.textContent = text;
   bubble.classList.add("visible");
 
@@ -83,46 +76,60 @@ export function toggleInfoTooltip(
   openedBy = btn;
 }
 
-/**
- * Wires every `(i)` button under `container` that carries a `data-tooltip`, and
- * closes the bubble on any other click in the document.
- *
- * `selector` is the tool's own button class, so this only claims the buttons it
- * was pointed at.
- */
-export function bindInfoTooltips(
-  container: ParentNode,
-  selector: string,
-  className: string,
-): void {
-  container.querySelectorAll<HTMLButtonElement>(selector).forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      // Or the document listener below would see the same click and close the
-      // bubble the instant it opened.
-      e.stopPropagation();
-      toggleInfoTooltip(btn, btn.dataset.tooltip ?? "", className);
-    });
-  });
-  installDismissers();
+/** An (i) button that opens `text` in the bubble, for rows built in code. The
+ *  same button the markup uses, so it is handled by the same listener. */
+export function infoBubbleButton(text: string, opts: { title?: string; className?: string } = {}): HTMLButtonElement {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = opts.className ? `${INFO_BUTTON_CLASS} ${opts.className}` : INFO_BUTTON_CLASS;
+  btn.textContent = "ℹ";
+  btn.dataset.tooltip = text;
+  if (opts.title) btn.title = opts.title;
+  return btn;
 }
 
-/** The ways a bubble goes away on its own. Closing the window it sits over is
- *  one more, and the Modal does that itself, since only it knows every way a
- *  window closes (Escape, the X, Cancel, a handoff). Installed once for the whole
- *  app rather than once per caller: both tools used to add their own pair, so
- *  two of each ran on every click. */
-let dismissersInstalled = false;
+/** The (i) a click landed on, if it was a bubble one. */
+function bubbleButtonOf(target: EventTarget | null): HTMLElement | null {
+  const el = target as Element | null;
+  if (!el || typeof el.closest !== "function") return null;
+  return el.closest<HTMLElement>(`.${INFO_BUTTON_CLASS}[data-tooltip]`);
+}
 
-function installDismissers(): void {
-  if (dismissersInstalled) return;
-  dismissersInstalled = true;
-  // A click anywhere else, which is how a popover is expected to behave.
-  document.addEventListener("click", () => closeInfoTooltip());
+let installed = false;
+
+/**
+ * Makes every bubble (i) in the app work. Called once at startup by the shell.
+ * Safe to call again.
+ *
+ * One click listener, in the CAPTURE phase so it runs before anything a tool
+ * has on the row the button sits in: a click on an (i) opens or closes its
+ * bubble and goes no further (a settings row or a card under it never sees
+ * it), and a click anywhere else closes the bubble, which is how a popover is
+ * expected to behave.
+ */
+export function installInfoBubbles(): void {
+  if (installed) return;
+  installed = true;
+  document.addEventListener(
+    "click",
+    (e) => {
+      const btn = bubbleButtonOf(e.target);
+      if (!btn) {
+        closeInfoTooltip();
+        return;
+      }
+      e.stopPropagation();
+      toggleInfoTooltip(btn, btn.dataset.tooltip ?? "");
+    },
+    true,
+  );
   // A resize moves the button the bubble was measured against, so it would be
   // left pointing at nothing.
   window.addEventListener("resize", () => closeInfoTooltip());
   // Escape, which is how every popover is expected to be put away. Not
   // stopped: a window under the bubble still gets the same press and closes.
+  // Closing a window by any other way closes its bubble too; the Modal does
+  // that, since only it knows every way a window closes.
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeInfoTooltip();
   });

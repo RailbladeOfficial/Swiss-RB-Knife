@@ -27,7 +27,6 @@
 ============================================================================= */
 
 import { invoke } from "@tauri-apps/api/core";
-import { bindInfoTooltips, closeInfoTooltip } from "../core/info-tooltip";
 import { formatDataSize as formatBytes } from "../core/format";
 import { loadToolJson, saveToolJson, saveToolText, unblockAfterReplacement } from "../core/tool-store";
 import { renderToolBackups, readToolBackup } from "../core/tool-backups";
@@ -2646,8 +2645,6 @@ function initSetupModal(): void {
   setupPreBackupModeSelect  = document.getElementById("ab-setup-prebackup-mode") as HTMLSelectElement;
   setupPreBackupText        = document.getElementById("ab-setup-prebackup-text") as HTMLTextAreaElement;
 
-  const setupModalEl = document.getElementById("abSetupModal")!;
-
   setupModal = new Modal(document.getElementById("abSetupBackdrop")!, {
     onOpen: () => {
       renderSetupWarningToggle();
@@ -2659,7 +2656,6 @@ function initSetupModal(): void {
       // of at most thirty folders.
       void refreshAbBackups();
     },
-    onClosed: () => closeInfoTooltip(),
   });
 
   setupBtn.addEventListener("click", () => setupModal.open());
@@ -2728,7 +2724,6 @@ function initSetupModal(): void {
     renderSetupReminderMode();
   });
 
-  bindInfoTooltips(setupModalEl, ".ab-info-btn[data-tooltip]", "ab-info-tooltip");
 }
 
 /** Reminder status returned when a nudge is due, null otherwise (reminders
@@ -2791,25 +2786,6 @@ function refreshBackupDueUI(): void {
 /* =============================================================================
    RUN CONFIRMATION MODAL
 ============================================================================= */
-
-/** Wires the Copy Speed info modal. Called once from initAutoBackup. */
-function initSpeedInfoModal(): void {
-  const speedInfoModal = new Modal(document.getElementById("abSpeedInfoBackdrop")!);
-  document.getElementById("ab-speed-info-btn")!
-    .addEventListener("click", () => speedInfoModal.open());
-  document.getElementById("abSpeedInfoClose")!
-    .addEventListener("click", () => speedInfoModal.close());
-}
-
-/** Wires the Dirs to Copy info modal (the ℹ button itself is revealed by
- *  renderEstimateCells only when Dirs to Copy exceeds Total Source Dirs). */
-function initDirsInfoModal(): void {
-  const dirsInfoModal = new Modal(document.getElementById("abDirsInfoBackdrop")!);
-  document.getElementById("ab-dirs-info-btn")!
-    .addEventListener("click", () => dirsInfoModal.open());
-  document.getElementById("abDirsInfoClose")!
-    .addEventListener("click", () => dirsInfoModal.close());
-}
 
 /** Wires the run-confirmation modal. Called once from initAutoBackup. */
 function initRunConfirmModal(): void {
@@ -3387,11 +3363,6 @@ export async function initAutoBackup(): Promise<void> {
     const picked = await pickFolder(config.sources[0]);
     if (picked) void addExclusion(picked);
   });
-  bindInfoTooltips(
-    document.getElementById("ab-face-tool")!,
-    "#ab-exclude-info-btn[data-tooltip]",
-    "ab-info-tooltip",
-  );
 
   speedInput.addEventListener("change", () => {
     const mbps = parseFloat(speedInput.value) || 30;
@@ -3472,8 +3443,6 @@ export async function initAutoBackup(): Promise<void> {
   initRunConfirmModal();
   initPreBackupModal();
   initSkippedFilesModal();
-  initSpeedInfoModal();
-  initDirsInfoModal();
   initDisclaimer();
 
   await attachBackupListeners();
