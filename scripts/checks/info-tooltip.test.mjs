@@ -104,6 +104,22 @@ test("no file keeps its own copy of the (i) bubble", () => {
   assert.deepEqual(copies, [], "these draw an (i) bubble of their own instead of using core/info-tooltip.ts");
 });
 
+test("every (i) bubble button in the app is wired to the shared bubble", () => {
+  // The check above catches a copy by its names. This one catches it by what
+  // it serves: an (i) with bubble text whose class no shared binding claims is
+  // being handled by something else.
+  const html = read("index.html");
+  const classes = new Set(
+    [...html.matchAll(/<button[^>]*class="info-trigger-btn ([\w-]+)"[^>]*data-tooltip=/g)].map((m) => m[1]),
+  );
+  assert.ok(classes.size >= 4, "found too few (i) buttons, so this check is reading the page wrong");
+  const bound = filesUnder("src", ".ts")
+    .flatMap((file) => [...read(file).matchAll(/bindInfoTooltips\(\s*[^,]+,\s*"([^"]+)"/g)].map((m) => m[1]))
+    .join(" ");
+  const unbound = [...classes].filter((c) => !bound.includes(`.${c}`));
+  assert.deepEqual(unbound, [], "these (i) buttons are not bound through core/info-tooltip.ts");
+});
+
 test("Add Several Cards: Add Them At says when it applies", () => {
   const html = read("index.html");
   const row = html.slice(html.indexOf("Add Them At"), html.indexOf('id="kbBulkAddPosition"'));
