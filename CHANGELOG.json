@@ -1,5 +1,92 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-12-17",
+    "changes": {
+      "features": {
+        "App Overall": [
+          "Added Right-Click Quick Actions, so you can add a task, add, start or end an activity, start a timer or set a TTS message without leaving whatever tool you're in when the thought hits.",
+          "Added ability to pick which rows end every right-click menu, and in what order, under Edit Global Right Click Menu Actions."
+        ],
+        "Kanban": [
+          "Added card templates in Board Setup. Build a recurring to-do once, then drop it into any column from the column's template button or the right-click menus.",
+          "You can right-click a card and Save as Template to turn it into one.",
+          "Added Column Stats, which counts a column's cards by priority, effort and tag. Right-click a column header, or click a column in Board Stats.",
+          "You can now paste a list into Add Several Cards to get one card per line.",
+          "You can now filter cards by Priority and Effort.",
+          "Added Tags per Card to tag categories, for capping how many of that category's tags one card can have.",
+          "Added ability to copy a board's tag category into Global Tags with Add to Global."
+        ],
+        "Budget Tracker": [
+          "Added setting Show Source Before Category, which swaps the two fields."
+        ],
+        "Time Tracker": [
+          "Added setting Show Activity Before Project, which swaps the two fields."
+        ],
+        "Auto-Backup": [
+          "Added Excluded Folders, for leaving folders inside a source out of every copy.",
+          "Added an optional note or checklist that shows before Run Backup."
+        ],
+        "Whiteboard": [
+          "Added ability to save the whole board, or just the selected area, as a PNG."
+        ]
+      },
+      "improvements": {
+        "App Overall": [
+          "Name suggestion lists are now drawn by the app instead of Windows, so they match the theme and work with the arrow keys and Tab.",
+          "Suggestion lists now open when you start typing or click the arrow, not every time you click into a field.",
+          "Every (i) in the app now looks and works the same, and its bubble closes on Escape or when its modal does.",
+          "Anything named on an entry in Budget Tracker, Time Tracker or Game Stats now always shows up in that tool's Setup.",
+          "Right-clicking the title bar now shows the app's menu instead of Windows' gray one.",
+          "The Close App confirmation now starts on 'Yup, we're done here', so Alt+F4 then Enter closes the app.",
+          "The selected button in a confirmation now has a ring around it, so you can see what Enter is about to do.",
+          "Export and Import on the Data tab now show a spinner while they work.",
+          "Reset App Settings now asks first, and leaves App Lock alone unless you switch on 'Also Reset App Lock'.",
+          "Added setting Keep Toggle View While the Sidebar Is Hidden, which keeps Toggle View in the right-click menu.",
+          "Renamed the third view mode to Fullscreen everywhere, not just on the Display tab.",
+          "TTS Repeater and Countdown Timer show a dot and a draining ring on their Home cards while they run, and Countdown's card flashes three times when it rings.",
+          "Changed the Valentine's and Patriot Full Holiday Season windows to Feb 12-15 and Jul 1-7, respectively.",
+          "Upgraded the backend to Tauri 2.12, along with the libraries behind passwords, Budget encryption, Game Stats, Export / Import and the update check."
+        ],
+        "Kanban": [
+          "A card whose subtasks are all done now shows a check by its count.",
+          "You can now create a tag straight from the right-click Tags menu, and land right back in that list with the same cards still selected.",
+          "Renamed the Tags tab in Kanban Setup to Global Tags."
+        ],
+        "Budget Tracker": [
+          "Suggestions now put what you usually pair together first, and leaving Category empty fills in the one you usually use with that Source. Works the other way around too."
+        ],
+        "Time Tracker": [
+          "Suggestions now put what you usually pair together first, and leaving Project empty fills in the one you usually use with that Activity. Works the other way around too."
+        ],
+        "Auto-Backup": [
+          "Source folders now have to exist, and Run Backup won't go if one has gone missing.",
+          "The progress details toggle now reads 'Progress Details: On' or 'Off'."
+        ],
+        "Whiteboard": [
+          "Send to Kanban now finds tags with the same search cards use."
+        ]
+      },
+      "bugfixes": {
+        "App Overall": [
+          "Fixed an issue where Alt+Tab, Win+Tab and the taskbar would every so often stop switching away from the app until you killed it with fire in Task Manager.",
+          "Fixed an issue where you could open two copies of the app at once. A second launch now brings the first one to the front.",
+          "The installer no longer stops if an AI agent is connected to Kanban."
+        ],
+        "Kanban": [
+          "AI agents connected to Kanban no longer think the app is closed when it's open."
+        ],
+        "Budget Tracker": [
+          "Fixed an issue where typing a retired source or category made an active twin of it in Setup. It reuses the retired one now.",
+          "Fixed an issue where deleting a retired bill also deleted its payment history. Payments are never deleted now."
+        ],
+        "Time Tracker": [
+          "Fixed an issue where typing a retired activity or project made an active twin of it in Setup. It reuses the retired one now."
+        ]
+      }
+    }
+  },
+  {
     "version": "0.8.1",
     "date": "2026-09-28",
     "changes": {
